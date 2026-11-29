@@ -56,6 +56,7 @@
   .tile b{font-size:15px;color:var(--pri)}
   .tile span{font-size:12px;color:var(--muted)}
   .tile .num{font-size:20px;font-weight:700;color:var(--ink);margin-top:4px}
+  .tile.warnt b{color:var(--danger)}
   .tile.active{border-color:var(--pri);box-shadow:0 0 0 2px #c9daf0;background:#f5f9fe}
   .rep-head h2{margin:0 0 10px}
 
@@ -83,6 +84,7 @@
   .subnav .btn.active{background:var(--pri);color:#fff;border-color:var(--pri)}
   .qty{font-size:12px;font-weight:600;color:var(--ok)}
   .qty.part{color:var(--ex)}
+  .qty.over{color:var(--danger)}
   .step input[type=number]{width:70px;padding:4px 6px;font-size:13px}
   input[type=date]{direction:ltr;width:auto;padding:5px 8px;font-size:13px}
   .model-preview{font-size:13px;color:var(--pri);margin-top:8px;direction:ltr;text-align:right}
@@ -247,7 +249,10 @@
         <button class="nav-item" data-rep="status">📍 موقف الأجزاء</button>
         <button class="nav-item" data-rep="stages">🏭 حسب المرحلة</button>
         <button class="nav-item" data-rep="shops">🚚 الورش الخارجية</button>
+        <button class="nav-item" data-rep="store">📦 المخزن التام</button>
         <button class="nav-item" data-rep="asm">✅ صالة التجميع</button>
+        <button class="nav-item" data-rep="short">🔻 أجزاء ناقصة العدد</button>
+        <button class="nav-item" data-rep="over">🔺 أجزاء زيادة في العدد</button>
       </div>
     </div>
     <button class="nav-item" data-page="settings">⚙ الإعدادات</button>
@@ -376,7 +381,10 @@
       <button class="tile" data-rep="status"><span class="ti">📍</span><b>موقف الأجزاء</b><span>كل جزء جاري واقف فين ومن إمتى</span><span class="num" id="tn-status"></span></button>
       <button class="tile" data-rep="stages"><span class="ti">🏭</span><b>حسب المرحلة</b><span>كل عامل / قسم والأجزاء اللي عنده</span><span class="num" id="tn-stages"></span></button>
       <button class="tile" data-rep="shops"><span class="ti">🚚</span><b>الورش الخارجية</b><span>الأجزاء المرسلة لكل ورشة وتواريخها</span><span class="num" id="tn-shops"></span></button>
+      <button class="tile" data-rep="store"><span class="ti">📦</span><b>المخزن التام</b><span>الأجزاء اللي وصلت المخزن بالعدد</span><span class="num" id="tn-store"></span></button>
       <button class="tile" data-rep="asm"><span class="ti">✅</span><b>صالة التجميع</b><span>الأجزاء المسلمة بتاريخ التسليم</span><span class="num" id="tn-asm"></span></button>
+      <button class="tile" data-rep="short"><span class="ti">🔻</span><b>أجزاء ناقصة العدد</b><span>اتنقلت بعدد أقل من المطلوب ولسه ما وصلتش المخزن</span><span class="num" id="tn-short"></span></button>
+      <button class="tile" data-rep="over"><span class="ti">🔺</span><b>أجزاء زيادة في العدد</b><span>اتسجل فيها عدد أكتر من المطلوب — راجع الأعداد</span><span class="num" id="tn-over"></span></button>
     </div>
     <div class="card" id="repCard" hidden>
       <div class="rep-head"><h2 id="repTitle"></h2></div>
@@ -672,6 +680,25 @@ const thumbHTML = p => { const u = thumbURL(p); return u ? `<img class="thumb" s
 
 /* ===================== منطق المراحل ===================== */
 const stageLabel = s => `${s.worker} — ${s.dept}`;
+/* مرحلة المخزن التام: متعلّمة 📦 من الإعدادات، أو اسم القسم فيه "مخزن" */
+const isStoreStage = st => st && (st.store !== undefined ? !!st.store : /مخزن/.test(st.dept || ""));
+const isStoreStep = s => s && s.type === "in" && (stages.some(st => st.id === s.ref) ? isStoreStage(stages.find(st => st.id === s.ref)) : /مخزن/.test(s.label || ""));
+/* الجزء موجود في المخزن دلوقتي: المرحلة الحالية مخزن، أو خلص مراحله وآخرها مخزن */
+function storeInfo(p){
+  if (p.assemblyDate || !p.route.length) return null;
+  const i = curIdx(p);
+  if (i >= 0) return isStoreStep(p.route[i]) ? { step: p.route[i], idx: i, since: p.route[i].start } : null;
+  const last = p.route[p.route.length - 1];
+  return isStoreStep(last) ? { step: last, idx: p.route.length - 1, since: last.start } : null;
+}
+const storeQty = (p, si) => si.step.qty || (si.idx > 0 ? p.route[si.idx - 1].qty || 0 : 0);
+/* فروق الأعداد — بتختفي لما الجزء يوصل المخزن أو صالة التجميع */
+function qtyIssues(p, kind){
+  if (p.assemblyDate || storeInfo(p)) return [];
+  const need = p.qty || 1, ci = curIdx(p);
+  return p.route.map((s, i) => ({ s, i })).filter(({ s, i }) =>
+    kind === "short" ? (s.end && (s.qty || 0) < need) : ((s.end || i === ci) && (s.qty || 0) > need));
+}
 const curIdx = p => p.route.findIndex(s => !s.end);
 function statusOf(p){
   if (p.assemblyDate) return { code: "asm", text: "صالة التجميع", since: p.assemblyDate };
@@ -704,7 +731,7 @@ const findPart = id => parts.find(p => p.id === id);
 
 /* ===================== القائمة الجانبية والتنقل ===================== */
 const PAGES = { machines: "📦 الأجزاء — أرقام الماكينات", parts: "📦 الأجزاء — تسجيل الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات" };
-const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", asm: "✅ صالة التجميع" };
+const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", store: "📦 المخزن التام", asm: "✅ صالة التجميع", short: "🔻 أجزاء ناقصة العدد", over: "🔺 أجزاء زيادة في العدد" };
 let currentPage = "parts";
 let pinned = localStorage.getItem("navPinned") === "1";
 const wide = () => window.innerWidth >= 900;
@@ -949,6 +976,7 @@ function renderFlow(){
     let acts;
     if (st.code === "none") acts = `<button class="btn small primary" data-act="route" data-id="${p.id}">➕ تحديد مراحل التصنيع</button>`;
     else if (st.code === "ready") acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم لصالة التجميع</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
+    else if (storeInfo(p)) acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم من المخزن لصالة التجميع</button><button class="btn small" data-act="setqty" data-id="${p.id}">🔢 العدد</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     else acts = `<button class="btn small primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button><button class="btn small" data-act="setqty" data-id="${p.id}" title="تحديث العدد المكتمل">🔢 المكتمل</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     return `<div class="pcard">
       <div class="ph">${thumbHTML(p)}</div>
@@ -981,18 +1009,21 @@ async function advance(id){
   const r = await askDate(title, msg, today(), cur.start, { def: cur.qty || need, need, label: cur.type === "ex" ? "العدد المستلم من الورشة" : "العدد المكتمل في المرحلة" });
   if (!r) return;
   if (r.qty < need && !confirm(`العدد المكتمل (${r.qty}) أقل من المطلوب (${need}). تنقل الجزء للمرحلة اللي بعدها برضه؟`)) return;
+  if (r.qty > need && !overWarn(r.qty, need)) return;
   cur.end = r.date; cur.qty = r.qty;
-  if (nx) nx.start = r.date;
+  if (nx) { nx.start = r.date; if (isStoreStep(nx)) nx.qty = r.qty; }   // العدد الواصل للمخزن
   await savePart(p);
   toast(nx ? `انتقل إلى: ${nx.label}` : "خلصت المراحل — جاهز للتسليم ✔");
 }
 /* التسليم لصالة التجميع */
 async function deliver(id){
   const p = findPart(id); if (!p) return;
-  if (curIdx(p) >= 0 && !confirm("لسه فيه مراحل ما خلصتش. تسلّم الجزء لصالة التجميع برضه؟")) return;
-  const lastEnd = p.route.length ? p.route[p.route.length - 1].end : "";
-  const d = await askDate("🏭 تسليم لصالة التجميع", `الجزء "<b>${esc(p.name)}</b>" — ماكينة ${esc(p.machineNo)}`, today(), lastEnd);
+  const ci = curIdx(p), fromStore = ci >= 0 && ci === p.route.length - 1 && isStoreStep(p.route[ci]);
+  if (ci >= 0 && !fromStore && !confirm("لسه فيه مراحل ما خلصتش. تسلّم الجزء لصالة التجميع برضه؟")) return;
+  const lastEnd = fromStore ? p.route[ci].start : (p.route.length ? p.route[p.route.length - 1].end : "");
+  const d = await askDate("🏭 تسليم لصالة التجميع", `الجزء "<b>${esc(p.name)}</b>" — ماكينة ${esc(p.machineNo)}` + (fromStore ? "<br>من المخزن التام" : ""), today(), lastEnd);
   if (!d) return;
+  if (fromStore) { p.route[ci].end = d; if (!p.route[ci].qty) p.route[ci].qty = storeQty(p, { step: p.route[ci], idx: ci }); }
   p.assemblyDate = d;
   await savePart(p);
   if (routeId === id) closeModal();
@@ -1005,16 +1036,20 @@ async function setQty(id){
   const cur = p.route[i], need = p.qty || 1;
   const v = await askNumber(`🔢 العدد المكتمل — ${cur.label}`, `الجزء "<b>${esc(p.name)}</b>" — المطلوب ${need} قطعة`, cur.qty || 0, need);
   if (v === null) return;
+  if (v > need && !overWarn(v, need)) return;
   cur.qty = v;
   await savePart(p);
   toast(`المكتمل: ${v} / ${need}`);
+}
+function overWarn(v, need){
+  return confirm(`⚠ العدد المكتمل (${v}) أكتر من العدد المطلوب (${need}).\n\nالمفروض تعدّل الأعداد في المراحل المسجلة، أو تعدّل العدد المطلوب للجزء من زرار ✏ تعديل.\n\nتسجل العدد ده برضه؟ (الجزء هيظهر في تقرير "أجزاء زيادة في العدد")`);
 }
 function curQtyHTML(p){
   const st = statusOf(p);
   if (!st.step) return "";
   return " " + qtyBadge(st.step.qty || 0, p.qty || 1);
 }
-const qtyBadge = (done, need) => `<span class="qty ${done < need ? "part" : ""}">مكتمل ${done}/${need}</span>`;
+const qtyBadge = (done, need) => `<span class="qty ${done < need ? "part" : done > need ? "over" : ""}">مكتمل ${done}/${need}${done > need ? " ⚠" : ""}</span>`;
 async function undoAssembly(id){
   const p = findPart(id); if (!p) return;
   if (!confirm(`إرجاع "${p.name}" من صالة التجميع للأجزاء الجارية؟`)) return;
@@ -1091,6 +1126,7 @@ function renderRoute(){
   let main = "";
   if (p.assemblyDate) main = `<button class="btn" data-act="unasm" data-id="${p.id}">↩ إرجاع من صالة التجميع</button>`;
   else if (st.code === "ready") main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">🏭 تسليم لصالة التجميع</button>`;
+  else if (storeInfo(p)) main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">🏭 تسليم من المخزن لصالة التجميع</button>`;
   else if (ci >= 0) main = `<button class="btn primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button>`;
   const canUndo = p.route.some(s => s.end) && !p.assemblyDate;
   openModal(`
@@ -1142,6 +1178,7 @@ $("modalBox").addEventListener("change", async e => {
     const p = findPart(routeId); if (!p) return;
     const v = parseInt(q.value, 10);
     if (isNaN(v) || v < 0) { renderRoute(); return; }
+    if (v > (p.qty || 1) && !overWarn(v, p.qty || 1)) { renderRoute(); return; }
     p.route[+q.dataset.i].qty = v;
     await savePart(p); return;
   }
@@ -1200,15 +1237,16 @@ async function saveLists(){
   renderLists(); refreshModelSelects(); renderMachines();
   if (routeId) renderRoute();
 }
-function listRow(i, text, kind, len, ltr){
+function listRow(i, text, kind, len, ltr, extra){
   return `<div class="litem"><span class="n">${i + 1}</span><span ${ltr ? 'dir="ltr" style="text-align:right"' : ""}>${esc(text)}</span>
-    <span class="admin-only" style="flex:0;display:flex;gap:4px">
+    <span class="admin-only" style="flex:0;display:flex;gap:4px">${extra || ""}
     <button class="btn icon" data-lact="up" data-k="${kind}" data-i="${i}" ${i === 0 ? "disabled" : ""}>▲</button>
     <button class="btn icon" data-lact="down" data-k="${kind}" data-i="${i}" ${i === len - 1 ? "disabled" : ""}>▼</button>
     <button class="btn icon danger" data-lact="del" data-k="${kind}" data-i="${i}">🗑</button></span></div>`;
 }
 const LISTS = {
-  s:  { arr: () => stages,       text: x => stageLabel(x), el: "stagesEditor" },
+  s:  { arr: () => stages,       text: x => stageLabel(x) + (isStoreStage(x) ? "  📦 (مخزن تام)" : ""), el: "stagesEditor",
+        extra: (x, i) => `<button class="btn icon" data-lact="store" data-k="s" data-i="${i}" title="تعليم كمرحلة المخزن التام">📦</button>` },
   h:  { arr: () => shops,        text: x => x.name,        el: "shopsEditor" },
   mt: { arr: () => materialsList, text: x => x,            el: "materialsEditor", ltr: true },
   sh: { arr: () => shapesList,   text: x => x,             el: "shapesEditor",   ltr: true },
@@ -1217,7 +1255,7 @@ const LISTS = {
 function renderLists(){
   for (const [k, L] of Object.entries(LISTS)) {
     const arr = L.arr();
-    $(L.el).innerHTML = arr.map((x, i) => listRow(i, L.text(x), k, arr.length, L.ltr)).join("") || `<div class="muted">القائمة فاضية</div>`;
+    $(L.el).innerHTML = arr.map((x, i) => listRow(i, L.text(x), k, arr.length, L.ltr, L.extra && L.extra(x, i))).join("") || `<div class="muted">القائمة فاضية</div>`;
   }
 }
 $("listsBox").addEventListener("click", async e => {
@@ -1226,6 +1264,7 @@ $("listsBox").addEventListener("click", async e => {
   const L = LISTS[t.dataset.k], arr = L.arr(), i = +t.dataset.i, a = t.dataset.lact;
   if (a === "up" && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
   else if (a === "down" && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+  else if (a === "store") arr[i].store = !isStoreStage(arr[i]);
   else if (a === "del") {
     if (!confirm(`حذف "${L.text(arr[i])}" من القائمة؟\n(الأجزاء المسجلة بيها هتفضل محتفظة بالاسم في السجل)`)) return;
     arr.splice(i, 1);
@@ -1482,6 +1521,12 @@ function renderTiles(){
   $("tn-stages").textContent = `${act.filter(p => statusOf(p).code === "in").length} جزء داخل الورشة`;
   $("tn-shops").textContent = `${externalTrips(parts).filter(t => t.atShop).length} جزء عند الورش`;
   $("tn-asm").textContent = `${parts.filter(p => p.assemblyDate).length} جزء مسلّم`;
+  const inStore = parts.filter(p => storeInfo(p));
+  $("tn-store").textContent = `${inStore.length} جزء — ${inStore.reduce((a, p) => a + storeQty(p, storeInfo(p)), 0)} قطعة`;
+  const sh = parts.filter(p => qtyIssues(p, "short").length).length, ov = parts.filter(p => qtyIssues(p, "over").length).length;
+  $("tn-short").textContent = `${sh} جزء`; $("tn-over").textContent = `${ov} جزء`;
+  document.querySelector('.tile[data-rep="short"]').classList.toggle("warnt", sh > 0);
+  document.querySelector('.tile[data-rep="over"]').classList.toggle("warnt", ov > 0);
 }
 function renderReport(){
   renderTiles();
@@ -1544,15 +1589,49 @@ function renderReport(){
     }).join("") || `<div class="empty">لا توجد ورش خارجية في القائمة</div>`;
   }
 
+  else if (currentRep === "store") {
+    const rows = sortByMachine(list.filter(p => storeInfo(p)));
+    const total = rows.reduce((a, p) => a + storeQty(p, storeInfo(p)), 0);
+    body.innerHTML = `<div class="stats"><div class="stat"><b>${rows.length}</b><span>جزء في المخزن</span></div><div class="stat"><b>${total}</b><span>إجمالي القطع</span></div></div>
+      <div class="table-wrap"><table class="rtable">
+      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد في المخزن</th><th>تاريخ الدخول</th><th></th></tr></thead>
+      <tbody>${rows.map(p => { const si = storeInfo(p), q = storeQty(p, si); return `<tr>
+        <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
+        <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${qtyBadge(q, p.qty || 1)}</td>
+        <td>${fmt(si.since)} <span class="muted">(${daysBetween(si.since)} يوم)</span></td>
+        <td class="c-act"><div class="row-actions"><button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم للتجميع</button><button class="btn small" data-act="route" data-id="${p.id}">🛠</button></div></td>
+      </tr>`; }).join("") || `<tr><td colspan="8" class="empty">المخزن فاضي</td></tr>`}</tbody></table></div>`;
+  }
+
+  else if (currentRep === "short" || currentRep === "over") {
+    const kind = currentRep, need = p => p.qty || 1;
+    const rows = sortByMachine(list.filter(p => qtyIssues(p, kind).length));
+    body.innerHTML = `<div class="count">${kind === "short"
+        ? "أجزاء اتنقلت من مرحلة بعدد أقل من المطلوب، ولسه ما وصلتش المخزن التام أو صالة التجميع."
+        : "أجزاء اتسجل فيها عدد مكتمل أكتر من المطلوب — عدّل الأعداد في المراحل من 🛠، أو عدّل العدد المطلوب من ✏ في تسجيل الأجزاء."}
+      بتختفي من التقرير أول ما الجزء يوصل المخزن أو صالة التجميع.</div>
+      <div class="table-wrap"><table class="rtable">
+      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>العدد المطلوب</th><th>المرحلة اللي فيها الفرق</th><th>${kind === "short" ? "النقص" : "الزيادة"}</th><th>مكانه دلوقتي</th><th></th></tr></thead>
+      <tbody>${rows.map(p => { const iss = qtyIssues(p, kind); return `<tr>
+        <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
+        <td class="c-machine ltr">${esc(p.machineNo)}</td><td>${need(p)} قطعة</td>
+        <td>${iss.map(({ s }) => `${esc(s.label)}: <b>${s.qty || 0}</b>`).join("<br>")}</td>
+        <td class="late">${iss.map(({ s }) => `<span dir="ltr">${kind === "short" ? "-" : "+"}${Math.abs(need(p) - (s.qty || 0))}</span>`).join("<br>")}</td>
+        <td>${badgeHTML(p)}${curQtyHTML(p)}</td>
+        <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>${kind === "over" ? `<button class="btn small" data-act="edit" data-id="${p.id}">✏ العدد المطلوب</button>` : ""}</div></td>
+      </tr>`; }).join("") || `<tr><td colspan="8" class="empty">${kind === "short" ? "مفيش أجزاء ناقصة 👍" : "مفيش أجزاء زيادة 👍"}</td></tr>`}</tbody></table></div>`;
+  }
+
   else if (currentRep === "asm") {
     const rows = list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate) || byMachine(a.machineNo, b.machineNo));
     body.innerHTML = `<div class="count">عدد الأجزاء المسلمة لصالة التجميع: ${rows.length}</div>
       <div class="table-wrap"><table class="rtable">
-      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد</th><th>تاريخ التسليم</th><th></th></tr></thead>
+      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد المسلّم</th><th>تاريخ التسليم</th><th></th></tr></thead>
       <tbody>${rows.map(p => `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
         <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-        <td class="ltr">${esc(p.material || "")}</td><td>${p.qty || 1} قطعة</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1) : `${p.qty || 1} قطعة`}</td>
         <td><span class="badge asm">${fmt(p.assemblyDate)}</span></td>
         <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 السجل</button><button class="btn small" data-act="unasm" data-id="${p.id}">↩ إرجاع</button></div></td>
       </tr>`).join("") || `<tr><td colspan="8" class="empty">لم يتم تسليم أجزاء بعد</td></tr>`}</tbody></table></div>`;
@@ -1583,25 +1662,37 @@ function sheetShops(list){
     .map(t => [t.shop, t.p.name, t.p.machineNo, modelOf(t.p), t.p.qty || 1, t.step.qty || 0, fmt(t.sent), fmt(t.back), t.back ? "تم الاستلام" : "عند الورشة", t.back ? daysBetween(t.sent, t.back) : daysBetween(t.sent)]);
   return { name: "الورش الخارجية", header: ["الورشة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","العدد المكتمل","تاريخ الإرسال","تاريخ الاستلام","الحالة","المدة (يوم)"], rows };
 }
+/* العدد المسلم = عدد آخر مرحلة خلصت */
+function deliveredQty(p){ const d = p.route.filter(s => s.end); return d.length ? (d[d.length - 1].qty || 0) : null; }
 function sheetAsm(list){
-  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد","تاريخ التسليم"],
-    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, fmt(p.assemblyDate)]) };
+  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
+    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
 }
 function sheetHistory(list){
   const rows = [];
   sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, p.qty || 1, s.start ? (s.qty || 0) : "", fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
   return { name: "سجل المراحل", header: ["اسم الجزء","رقم الماكينة","الموديل","م","النوع","المرحلة","العدد المطلوب","العدد المكتمل","من","إلى","المدة (يوم)","الحالة"], rows };
 }
+function sheetStore(list){
+  return { name: "المخزن التام", header: ["اسم الجزء","رقم الماكينة","الموديل","الخامة","العدد المطلوب","العدد في المخزن","تاريخ الدخول","المدة (يوم)"],
+    rows: sortByMachine(list.filter(p => storeInfo(p))).map(p => { const si = storeInfo(p); return [p.name, p.machineNo, modelOf(p), p.material || "", p.qty || 1, storeQty(p, si), fmt(si.since), daysBetween(si.since)]; }) };
+}
+function sheetIssues(list, kind){
+  const rows = [];
+  sortByMachine(list).forEach(p => qtyIssues(p, kind).forEach(({ s }) => rows.push([p.name, p.machineNo, modelOf(p), p.qty || 1, s.label, s.qty || 0, (s.qty || 0) - (p.qty || 1), statusOf(p).text])));
+  return { name: kind === "short" ? "ناقصة العدد" : "زيادة في العدد", header: ["اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","المرحلة","العدد المسجل","الفرق","مكانه دلوقتي"], rows };
+}
 $("btnXlsRep").onclick = () => {
   const l = repParts();
-  const m = { status: [sheetStatus(l), "موقف_الأجزاء"], stages: [sheetStages(l), "حسب_المرحلة"], shops: [sheetShops(l), "الورش_الخارجية"], asm: [sheetAsm(l), "صالة_التجميع"] }[currentRep];
+  const m = { status: [sheetStatus(l), "موقف_الأجزاء"], stages: [sheetStages(l), "حسب_المرحلة"], shops: [sheetShops(l), "الورش_الخارجية"], asm: [sheetAsm(l), "صالة_التجميع"],
+    store: [sheetStore(l), "المخزن_التام"], short: [sheetIssues(l, "short"), "ناقصة_العدد"], over: [sheetIssues(l, "over"), "زيادة_العدد"] }[currentRep];
   saveXlsx([m[0]], m[1]);
 };
 function sheetMachines(){
   return { name: "الماكينات", header: ["رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","عدد الأجزاء"],
     rows: machines.map(m => [m.no, m.shape, m.filling, m.shape + " / " + m.filling, parts.filter(p => p.machineNo === m.no).length]) };
 }
-$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetAsm(parts), sheetHistory(parts), sheetParts(parts), sheetMachines()], "تقارير_الورشة");
+$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetStore(parts), sheetAsm(parts), sheetIssues(parts, "short"), sheetIssues(parts, "over"), sheetHistory(parts), sheetParts(parts), sheetMachines()], "تقارير_الورشة");
 $("xParts").onclick = () => saveXlsx([sheetParts(parts)], "سجل_الأجزاء");
 $("xHist").onclick = () => saveXlsx([sheetHistory(parts)], "سجل_المراحل");
 $("xMach").onclick = () => saveXlsx([sheetMachines()], "الماكينات");
@@ -1630,7 +1721,11 @@ function showLastBackup(){
   const t = +localStorage.getItem("lastBackup") || 0;
   let txt;
   if (!t) txt = "لم يتم عمل باك اب بعد ⚠";
-  else { const days = Math.floor((Date.now() - t) / 864e5); txt = "آخر باك اب: " + (days === 0 ? "النهارده" : `من ${days} يوم`) + (days >= 7 ? " ⚠" : ""); }
+  else {
+    const d = new Date(t), days = Math.floor((Date.now() - t) / 864e5), h = d.getHours();
+    const time = `${pad(h % 12 || 12)}:${pad(d.getMinutes())} ${h < 12 ? "ص" : "م"}`;
+    txt = `💾 آخر باك اب: ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} — ${time}` + (days >= 7 ? ` ⚠ (من ${days} يوم)` : "");
+  }
   $("lastBackup").textContent = txt; $("lastBackup2").textContent = txt;
 }
 $("btnExport").onclick = async () => {
