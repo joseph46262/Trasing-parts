@@ -75,7 +75,15 @@
   label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
   input,select,textarea{font:inherit;color:var(--ink);padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;width:100%}
   input:focus,select:focus,textarea:focus{outline:2px solid #9bb8dd;border-color:var(--pri2)}
-  #fShape,#fFilling,#fMachine{direction:ltr;text-align:left}
+  #fMachine,#fMaterial{direction:ltr;text-align:left}
+  .model-box{background:#f6f8fb;border:1px dashed var(--line);border-radius:8px;padding:10px;font-size:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;min-height:44px}
+  .model-box .lbl{color:var(--muted);font-size:12px}
+  .model-box b{direction:ltr;display:inline-block;color:var(--pri)}
+  .model-box.warn{background:#fdf3f2;border-color:#efc4be;color:var(--danger)}
+  .subnav .btn.active{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .qty{font-size:12px;font-weight:600;color:var(--ok)}
+  .qty.part{color:var(--ex)}
+  .step input[type=number]{width:70px;padding:4px 6px;font-size:13px}
   input[type=date]{direction:ltr;width:auto;padding:5px 8px;font-size:13px}
   .model-preview{font-size:13px;color:var(--pri);margin-top:8px;direction:ltr;text-align:right}
   .photo-row{display:flex;gap:12px;align-items:flex-start;margin-top:12px;flex-wrap:wrap}
@@ -195,6 +203,9 @@
     .rtable td.c-name{font-weight:600;font-size:15px}
     .rtable td.c-machine::before{content:"ماكينة: ";color:var(--muted);font-size:12px}
     .rtable td.c-notes{font-size:12px;color:var(--muted)}
+    .rtable td.c-mat::before{content:"الخامة: ";color:var(--muted);font-size:12px}
+    .rtable td.c-mat:empty{display:none}
+    .rtable td.c-qty{font-size:13px}
     .rtable td.c-notes:empty{display:none}
     .rtable td.c-act{grid-column:1/-1;padding-top:6px}
     .rtable td.empty{grid-column:1/-1}
@@ -222,7 +233,13 @@
     <button id="navClose" title="إخفاء">✕</button>
   </div>
   <nav class="sb-nav">
-    <button class="nav-item active" data-page="parts">📦 الأجزاء</button>
+    <div class="nav-group open" id="partsGroup">
+      <button class="nav-item" data-group="partsGroup">📦 الأجزاء <span class="arr">▾</span></button>
+      <div class="sub">
+        <button class="nav-item" data-page="machines">🏷 أرقام الماكينات والموديلات</button>
+        <button class="nav-item active" data-page="parts">📝 تسجيل الأجزاء</button>
+      </div>
+    </div>
     <button class="nav-item" data-page="flow">🛠 مراحل التصنيع</button>
     <div class="nav-group" id="repGroup">
       <button class="nav-item" data-page="reports">📊 التقارير <span class="arr">▾</span></button>
@@ -239,8 +256,36 @@
 </aside>
 
 <main>
-  <!-- ================= التاب الأول: الأجزاء ================= -->
+  <!-- ================= الأجزاء — صفحة 1: الماكينات ================= -->
+  <section id="tab-machines" class="tab">
+    <div class="seg subnav">
+      <button class="btn" data-page="machines">1️⃣ أرقام الماكينات والموديلات</button>
+      <button class="btn" data-page="parts">2️⃣ تسجيل الأجزاء</button>
+    </div>
+    <div class="card">
+      <h2>🏷 أرقام الماكينات والموديلات</h2>
+      <div class="btn-grid">
+        <button class="btn primary" id="btnNewMach">➕ إضافة ماكينة جديدة</button>
+        <button class="btn" id="btnImpMach">📥 استيراد من ملف Excel</button>
+        <input type="file" id="machFile" accept=".xlsx,.csv" hidden>
+        <button class="btn ghost" id="btnMachTpl">📄 نموذج Excel</button>
+      </div>
+      <div class="muted">ملف Excel فيه 3 أعمدة: رقم الماكينة — شكل الماكينة — نظام التعبئة (بنفس أسماء القوائم). حذف ماكينة محتاج باسورد الأدمن.</div>
+      <div class="toolbar" style="margin-top:10px"><input id="machSearch" placeholder="🔍 بحث في الماكينات..."></div>
+      <div id="machCount" class="count"></div>
+      <div class="table-wrap"><table class="mach-table">
+        <thead><tr><th>رقم الماكينة</th><th>شكل الماكينة</th><th>نظام التعبئة</th><th>عدد الأجزاء</th><th></th></tr></thead>
+        <tbody id="machBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ================= الأجزاء — صفحة 2: تسجيل الأجزاء ================= -->
   <section id="tab-parts" class="tab active">
+    <div class="seg subnav">
+      <button class="btn" data-page="machines">1️⃣ أرقام الماكينات والموديلات</button>
+      <button class="btn" data-page="parts">2️⃣ تسجيل الأجزاء</button>
+    </div>
     <form id="partForm" class="card" autocomplete="off">
       <h2 id="formTitle">تسجيل جزء جديد</h2>
       <div class="grid">
@@ -251,17 +296,17 @@
           <input id="fMachine" list="machineList" required>
           <datalist id="machineList"></datalist>
         </label>
-        <label>شكل الماكينة *
-          <select id="fShape" required></select>
+        <label>الخامة *
+          <select id="fMaterial" required></select>
         </label>
-        <label>نظام التعبئة *
-          <select id="fFilling" required></select>
+        <label>العدد المطلوب *
+          <input id="fQty" type="number" min="1" step="1" value="1" required inputmode="numeric">
         </label>
+        <div class="full model-box" id="modelBox"></div>
         <label class="full">ملاحظات
           <textarea id="fNotes" rows="2"></textarea>
         </label>
       </div>
-      <div class="model-preview" id="modelPreview"></div>
 
       <div class="photo-row">
         <div id="photoPreview" class="photo-preview">لا توجد صورة</div>
@@ -298,7 +343,7 @@
       <div id="count" class="count"></div>
       <div class="table-wrap">
         <table id="partsTable" class="rtable">
-          <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الموقع الحالي</th><th>ملاحظات</th><th></th></tr></thead>
+          <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد</th><th>الموقع الحالي</th><th>ملاحظات</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -353,7 +398,7 @@
         <button class="btn primary" id="btnAdmin">🔑 دخول الأدمن</button>
         <button class="btn admin-only" id="btnLock">🔒 قفل</button>
       </div>
-      <div class="muted" style="margin-top:6px">أي إضافة أو تعديل أو حذف في القوائم والماكينات محتاج باسورد الأدمن. وضع الأدمن بيتقفل لوحده بعد 15 دقيقة أو لما تخرج من الإعدادات.</div>
+      <div class="muted" style="margin-top:6px">أي إضافة أو تعديل أو حذف في القوائم (المراحل، الورش، الخامات، الأشكال، أنظمة التعبئة) محتاج باسورد الأدمن. وضع الأدمن بيتقفل لوحده بعد 15 دقيقة أو لما تخرج من الإعدادات.</div>
     </div>
 
     <div class="card">
@@ -376,28 +421,6 @@
       <div class="muted" id="lastBackup2"></div>
     </div>
 
-    <div class="card">
-      <h2>🏷 أرقام الماكينات والموديلات</h2>
-      <div class="btn-grid admin-only">
-        <button class="btn primary" id="btnImpMach">📥 استيراد من ملف Excel</button>
-        <input type="file" id="machFile" accept=".xlsx,.csv" hidden>
-        <button class="btn" id="btnMachTpl">📄 تحميل نموذج Excel فاضي</button>
-      </div>
-      <div class="muted admin-only">الملف فيه 3 أعمدة: رقم الماكينة — شكل الماكينة — نظام التعبئة (بنفس أسماء القوائم).</div>
-      <div class="add-row admin-only">
-        <input id="newMachNo" placeholder="رقم الماكينة">
-        <select id="newMachShape"></select>
-        <select id="newMachFill"></select>
-        <button id="addMach" class="btn primary small">➕ إضافة / تعديل</button>
-      </div>
-      <div class="toolbar" style="margin-top:10px"><input id="machSearch" placeholder="🔍 بحث في الماكينات..."></div>
-      <div id="machCount" class="count"></div>
-      <div class="table-wrap"><table class="mach-table">
-        <thead><tr><th>رقم الماكينة</th><th>شكل الماكينة</th><th>نظام التعبئة</th><th>عدد الأجزاء</th><th class="admin-only"></th></tr></thead>
-        <tbody id="machBody"></tbody>
-      </table></div>
-    </div>
-
     <div class="card" id="listsBox">
       <h2>📋 القوائم</h2>
       <div class="lists">
@@ -416,6 +439,14 @@
           <div class="add-row admin-only">
             <input id="newShop" placeholder="اسم الورشة / العملية">
             <button id="addShop" class="btn primary small">➕ إضافة</button>
+          </div>
+        </div>
+        <div>
+          <h3>الخامات</h3>
+          <div id="materialsEditor"></div>
+          <div class="add-row admin-only">
+            <input id="newMatIn" placeholder="خامة جديدة">
+            <button id="addMat" class="btn primary small">➕ إضافة</button>
           </div>
         </div>
         <div>
@@ -468,6 +499,9 @@ const DEFAULT_STAGES = [
   ["صموئيل","فرايز سي ان سي"],["رشاد","مخارط سي ان سي"],["عمر","مخارط بلدى"],["حسام","مخارط بلدى"],
   ["فتحى","مخارط بلدى"],["فيكتور","مخزن الأجزاء المصنعة التام (الدور الرابع)"]];
 const DEFAULT_SHOPS = ["دهان","نيكل","جلفنة","تاسية","ليزر خارجى"];
+const DEFAULT_MATERIALS = ["42Cr","K110 || K100","ارتيلون/مستورد","ارتيلون/مصرى","استاليس اللبان","استاليس جدول",
+  "استاليس/304","استاليس/316","الومنيوم/مستورد","الومنيوم/مصرى","بولى_ايثان","تفلون","حديد","صلب","نحاس",
+  "هارد كروم طرى","هارد كروم ناشف"];
 
 /* ===================== قاعدة البيانات المحلية (IndexedDB) ===================== */
 const DB_NAME = "workshopTracker", DB_VER = 2;
@@ -612,6 +646,8 @@ let stages = [];   // [{id, worker, dept}]
 let shops = [];    // [{id, name}]
 let shapesList = [...SHAPES];
 let fillingsList = [...FILLINGS];
+let materialsList = [...DEFAULT_MATERIALS];
+const listsData = () => ({ stages, shops, materials: materialsList, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
 let listsUpdatedAt = 0;
 let machines = [];             // [{no, shape, filling}]
 let machinesUpdatedAt = 0;
@@ -657,7 +693,7 @@ function normalize(p){
   if (i < 0) return;
   const cur = p.route[i];
   if (!cur.start) cur.start = (i > 0 ? p.route[i - 1].end : "") || today();
-  for (let k = i + 1; k < p.route.length; k++) { p.route[k].start = ""; p.route[k].end = ""; }
+  for (let k = i + 1; k < p.route.length; k++) { p.route[k].start = ""; p.route[k].end = ""; p.route[k].qty = 0; }
 }
 async function savePart(p){
   p.updatedAt = Date.now();
@@ -667,7 +703,7 @@ async function savePart(p){
 const findPart = id => parts.find(p => p.id === id);
 
 /* ===================== القائمة الجانبية والتنقل ===================== */
-const PAGES = { parts: "📦 الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات" };
+const PAGES = { machines: "📦 الأجزاء — أرقام الماكينات", parts: "📦 الأجزاء — تسجيل الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات" };
 const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", asm: "✅ صالة التجميع" };
 let currentPage = "parts";
 let pinned = localStorage.getItem("navPinned") === "1";
@@ -681,6 +717,7 @@ function applyPin(){
 function updateNavActive(){
   document.querySelectorAll(".sb-nav [data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === currentPage && !(currentPage === "reports" && currentRep)));
   document.querySelectorAll(".sb-nav [data-rep]").forEach(b => b.classList.toggle("active", currentPage === "reports" && b.dataset.rep === currentRep));
+  document.querySelectorAll(".subnav [data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === currentPage));
   $("pageTitle").textContent = PAGES[currentPage] + (currentPage === "reports" && currentRep ? " — " + REPS[currentRep].slice(2).trim() : "");
 }
 function showPage(pg, keepNav){
@@ -688,6 +725,7 @@ function showPage(pg, keepNav){
   currentPage = pg;
   document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + pg));
   if (pg === "reports") $("repGroup").classList.add("open");
+  if (pg === "machines" || pg === "parts") $("partsGroup").classList.add("open");
   updateNavActive();
   if (!keepNav && !(pinned && wide())) setNav(false);
   window.scrollTo({ top: 0 });
@@ -707,6 +745,13 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") setNav(false
 document.querySelector(".sb-nav").addEventListener("click", e => {
   const r = e.target.closest("[data-rep]");
   if (r) { showPage("reports"); selectReport(r.dataset.rep); return; }
+  const g = e.target.closest("[data-group]");
+  if (g) {
+    const grp = $(g.dataset.group), inside = currentPage === "machines" || currentPage === "parts";
+    if (!inside) { showPage("machines", true); grp.classList.add("open"); }
+    else grp.classList.toggle("open");
+    return;
+  }
   const b = e.target.closest("[data-page]"); if (!b) return;
   if (b.dataset.page === "reports") {
     const g = $("repGroup"), wasOpen = g.classList.contains("open") && currentPage === "reports";
@@ -716,6 +761,7 @@ document.querySelector(".sb-nav").addEventListener("click", e => {
   }
   showPage(b.dataset.page);
 });
+document.querySelectorAll(".subnav").forEach(n => n.addEventListener("click", e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); }));
 $("repTiles").addEventListener("click", e => { const t = e.target.closest("[data-rep]"); if (t) selectReport(t.dataset.rep); });
 applyPin();
 if (pinned && wide()) setNav(true);
@@ -729,27 +775,27 @@ function fillSelect(sel, list, placeholder){
   sel.value = cur;
 }
 function refreshModelSelects(){
-  fillSelect($("fShape"), shapesList, "— اختر شكل الماكينة —");
-  fillSelect($("fFilling"), fillingsList, "— اختر نظام التعبئة —");
+  fillSelect($("fMaterial"), materialsList, "— اختر الخامة —");
   fillSelect($("filterShape"), shapesList, "كل الأشكال");
-  fillSelect($("newMachShape"), shapesList, "— شكل الماكينة —");
-  fillSelect($("newMachFill"), fillingsList, "— نظام التعبئة —");
 }
 refreshModelSelects();
 
-function updateModelPreview(){
-  const s = $("fShape").value, f = $("fFilling").value;
-  $("modelPreview").textContent = (s && f) ? `Model: ${s} / ${f}` : "";
-}
-$("fShape").onchange = updateModelPreview;
-$("fFilling").onchange = updateModelPreview;
 function setSel(sel, v){ if (v && ![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v)); sel.value = v || ""; }
-$("fMachine").addEventListener("change", () => {
-  const m = $("fMachine").value.trim().toLowerCase(); if (!m) return;
-  const reg = machines.find(x => x.no.toLowerCase() === m);
-  const prev = reg || parts.filter(x => x.machineNo.toLowerCase() === m).sort((a,b) => b.updatedAt - a.updatedAt)[0];
-  if (prev) { setSel($("fShape"), prev.shape); setSel($("fFilling"), prev.filling); updateModelPreview(); toast(reg ? "تم ملء الموديل من قائمة الماكينات" : "تم ملء الموديل من بيانات نفس الماكينة"); }
-});
+const findMachine = no => machines.find(x => x.no.toLowerCase() === String(no || "").trim().toLowerCase());
+/* الموديل بيظهر كتابة بس حسب رقم الماكينة */
+function updateModelBox(){
+  const no = $("fMachine").value.trim(), box = $("modelBox"), m = findMachine(no);
+  box.classList.remove("warn");
+  if (!no) { box.innerHTML = `<span class="muted">اكتب رقم الماكينة وهيظهر الموديل هنا تلقائياً</span>`; return; }
+  if (m) { box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(m.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(m.filling)}</b></span>`; return; }
+  const old = editingId && findPart(editingId);
+  if (old && old.machineNo === no) { box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(old.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(old.filling)}</b></span>`; return; }
+  box.classList.add("warn");
+  box.innerHTML = `<span>⚠ الماكينة <b>${esc(no)}</b> مش متسجلة</span><button type="button" class="btn small" id="quickMach">➕ سجّل الماكينة دي</button>`;
+  $("quickMach").onclick = () => openMachineForm(null, no);
+}
+$("fMachine").addEventListener("input", updateModelBox);
+$("fMachine").addEventListener("change", updateModelBox);
 
 let previewURL = null;
 function showFormPhoto(){
@@ -780,7 +826,7 @@ $("autoSave").onchange = () => localStorage.setItem("autoSavePhoto", $("autoSave
 function resetForm(){
   $("partForm").reset();
   $("autoSave").checked = localStorage.getItem("autoSavePhoto") === "1";
-  editingId = null; formPhoto = null; showFormPhoto(); updateModelPreview();
+  editingId = null; formPhoto = null; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تسجيل جزء جديد";
   $("btnSave").textContent = "💾 حفظ"; $("btnCancel").hidden = true;
 }
@@ -790,12 +836,18 @@ $("partForm").onsubmit = async e => {
   e.preventDefault();
   const now = Date.now();
   const old = editingId ? findPart(editingId) : null;
+  const machineNo = $("fMachine").value.trim();
+  const m = findMachine(machineNo) || (old && old.machineNo === machineNo ? old : null);
+  if (!m) { toast("رقم الماكينة مش متسجل — سجّله الأول في صفحة الماكينات"); updateModelBox(); return; }
+  const qty = Math.max(1, parseInt($("fQty").value, 10) || 0);
   const rec = {
     id: editingId || uid(),
     name: $("fName").value.trim(),
-    machineNo: $("fMachine").value.trim(),
-    shape: $("fShape").value,
-    filling: $("fFilling").value,
+    machineNo: m.no || machineNo,
+    shape: m.shape,
+    filling: m.filling,
+    material: $("fMaterial").value,
+    qty,
     notes: $("fNotes").value.trim(),
     photo: formPhoto || null,
     route: old ? old.route : [],
@@ -803,12 +855,12 @@ $("partForm").onsubmit = async e => {
     createdAt: old ? old.createdAt : now,
     updatedAt: now
   };
-  if (!rec.name || !rec.machineNo || !rec.shape || !rec.filling) { toast("كمّل البيانات المطلوبة *"); return; }
+  if (!rec.name || !rec.machineNo || !rec.material) { toast("كمّل البيانات المطلوبة *"); return; }
   await putPart(rec);
   toast(editingId ? "تم تعديل الجزء ✔" : "تم حفظ الجزء ✔ — حدد مراحله من زرار 🛠");
-  const keep = !editingId ? { m: rec.machineNo, s: rec.shape, f: rec.filling } : null;
+  const keep = !editingId ? rec.machineNo : null;
   resetForm();
-  if (keep) { $("fMachine").value = keep.m; setSel($("fShape"), keep.s); setSel($("fFilling"), keep.f); updateModelPreview(); }
+  if (keep) { $("fMachine").value = keep; updateModelBox(); }
   await reload();
   $("fName").focus();
 };
@@ -817,8 +869,8 @@ function startEdit(id){
   const x = findPart(id); if (!x) return;
   editingId = id;
   $("fName").value = x.name; $("fMachine").value = x.machineNo;
-  setSel($("fShape"), x.shape); setSel($("fFilling"), x.filling); $("fNotes").value = x.notes || "";
-  formPhoto = x.photo || null; showFormPhoto(); updateModelPreview();
+  setSel($("fMaterial"), x.material || ""); $("fQty").value = x.qty || 1; $("fNotes").value = x.notes || "";
+  formPhoto = x.photo || null; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تعديل جزء: " + x.name;
   $("btnSave").textContent = "💾 حفظ التعديل"; $("btnCancel").hidden = false;
   showPage("parts");
@@ -845,7 +897,7 @@ function fillMachineFilters(){
     s.value = used.includes(cur) ? cur : "";
   }
 }
-const matchQ = (p, q) => !q || [p.name, p.machineNo, p.shape, p.filling, p.notes, statusOf(p).text].join(" ").toLowerCase().includes(q);
+const matchQ = (p, q) => !q || [p.name, p.machineNo, p.shape, p.filling, p.material, p.notes, statusOf(p).text].join(" ").toLowerCase().includes(q);
 
 function partsFiltered(){
   const q = $("search").value.trim().toLowerCase();
@@ -858,13 +910,15 @@ function renderParts(){
   const rows = partsFiltered();
   $("count").textContent = `عدد الأجزاء: ${rows.length}`;
   const tb = document.querySelector("#partsTable tbody");
-  if (!rows.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">${parts.length ? "لا توجد نتائج" : "لم يتم تسجيل أي جزء بعد"}</td></tr>`; return; }
+  if (!rows.length) { tb.innerHTML = `<tr><td colspan="9" class="empty">${parts.length ? "لا توجد نتائج" : "لم يتم تسجيل أي جزء بعد"}</td></tr>`; return; }
   tb.innerHTML = rows.map(x => `<tr>
       <td class="c-photo">${thumbHTML(x)}</td>
       <td class="c-name">${esc(x.name)}</td>
       <td class="c-machine ltr">${esc(x.machineNo)}</td>
       <td class="c-model ltr model"><b>${esc(x.shape)}</b> / ${esc(x.filling)}</td>
-      <td class="c-loc">${badgeHTML(x)}</td>
+      <td class="c-mat ltr">${esc(x.material || "")}</td>
+      <td class="c-qty">${x.qty || 1} قطعة</td>
+      <td class="c-loc">${badgeHTML(x)}${curQtyHTML(x)}</td>
       <td class="c-notes">${esc(x.notes)}</td>
       <td class="c-act"><div class="row-actions">
         <button class="btn small" data-act="route" data-id="${x.id}">🛠 المراحل</button>
@@ -895,12 +949,12 @@ function renderFlow(){
     let acts;
     if (st.code === "none") acts = `<button class="btn small primary" data-act="route" data-id="${p.id}">➕ تحديد مراحل التصنيع</button>`;
     else if (st.code === "ready") acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم لصالة التجميع</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
-    else acts = `<button class="btn small primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
+    else acts = `<button class="btn small primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button><button class="btn small" data-act="setqty" data-id="${p.id}" title="تحديث العدد المكتمل">🔢 المكتمل</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     return `<div class="pcard">
       <div class="ph">${thumbHTML(p)}</div>
       <div class="t">${esc(p.name)}</div>
-      <div class="sub">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>
-      <div>${badgeHTML(p)}${tot ? `<div class="prog"><i style="width:${Math.round(done / tot * 100)}%"></i></div><span class="muted">${done} من ${tot} مراحل</span>` : ""}</div>
+      <div class="sub">#${esc(p.machineNo)} · ${esc(modelOf(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} قطعة</div>
+      <div>${badgeHTML(p)}${curQtyHTML(p)}${tot ? `<div class="prog"><i style="width:${Math.round(done / tot * 100)}%"></i></div><span class="muted">${done} من ${tot} مراحل</span>` : ""}</div>
       <div class="acts">${acts}</div>
     </div>`;
   }).join("");
@@ -923,10 +977,12 @@ async function advance(id){
     msg = nx ? (nx.type === "ex" ? `وإرسال الجزء إلى ورشة <b>${esc(nx.label)}</b> بنفس التاريخ.` : `والانتقال إلى: <b>${esc(nx.label)}</b>`)
              : `دي آخر مرحلة، الجزء هيبقى جاهز للتسليم لصالة التجميع.`;
   }
-  const d = await askDate(title, msg, today(), cur.start);
-  if (!d) return;
-  cur.end = d;
-  if (nx) nx.start = d;
+  const need = p.qty || 1;
+  const r = await askDate(title, msg, today(), cur.start, { def: cur.qty || need, need, label: cur.type === "ex" ? "العدد المستلم من الورشة" : "العدد المكتمل في المرحلة" });
+  if (!r) return;
+  if (r.qty < need && !confirm(`العدد المكتمل (${r.qty}) أقل من المطلوب (${need}). تنقل الجزء للمرحلة اللي بعدها برضه؟`)) return;
+  cur.end = r.date; cur.qty = r.qty;
+  if (nx) nx.start = r.date;
   await savePart(p);
   toast(nx ? `انتقل إلى: ${nx.label}` : "خلصت المراحل — جاهز للتسليم ✔");
 }
@@ -942,6 +998,23 @@ async function deliver(id){
   if (routeId === id) closeModal();
   toast("تم التسليم لصالة التجميع ✔");
 }
+/* تحديث العدد المكتمل في المرحلة الحالية من غير نقل */
+async function setQty(id){
+  const p = findPart(id); if (!p) return;
+  const i = curIdx(p); if (i < 0) return;
+  const cur = p.route[i], need = p.qty || 1;
+  const v = await askNumber(`🔢 العدد المكتمل — ${cur.label}`, `الجزء "<b>${esc(p.name)}</b>" — المطلوب ${need} قطعة`, cur.qty || 0, need);
+  if (v === null) return;
+  cur.qty = v;
+  await savePart(p);
+  toast(`المكتمل: ${v} / ${need}`);
+}
+function curQtyHTML(p){
+  const st = statusOf(p);
+  if (!st.step) return "";
+  return " " + qtyBadge(st.step.qty || 0, p.qty || 1);
+}
+const qtyBadge = (done, need) => `<span class="qty ${done < need ? "part" : ""}">مكتمل ${done}/${need}</span>`;
 async function undoAssembly(id){
   const p = findPart(id); if (!p) return;
   if (!confirm(`إرجاع "${p.name}" من صالة التجميع للأجزاء الجارية؟`)) return;
@@ -955,10 +1028,23 @@ function openModal(html){ $("modalBox").innerHTML = html; $("modal").hidden = fa
 function closeModal(){ $("modal").hidden = true; $("modalBox").innerHTML = ""; routeId = null; }
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 
-function askDate(title, msg, def, minDate){
+function askNumber(title, msg, def, need){
+  return new Promise(res => {
+    $("modal2Box").innerHTML = `<h3>${esc(title)}</h3><p>${msg}</p>
+      <label>العدد المكتمل <input type="number" id="askNumIn" min="0" step="1" value="${def}" inputmode="numeric"></label>
+      <div class="modal-actions"><button class="btn primary" id="askOk">حفظ</button><button class="btn" id="askAll">الكل (${need})</button><button class="btn" id="askCancel">إلغاء</button></div>`;
+    $("modal2").hidden = false;
+    const done = v => { $("modal2").hidden = true; res(v); };
+    $("askOk").onclick = () => { const v = parseInt($("askNumIn").value, 10); if (isNaN(v) || v < 0) { toast("اكتب رقم صحيح"); return; } done(v); };
+    $("askAll").onclick = () => done(need);
+    $("askCancel").onclick = () => done(null);
+  });
+}
+function askDate(title, msg, def, minDate, qtyOpt){
   return new Promise(res => {
     $("modal2Box").innerHTML = `<h3>${esc(title)}</h3><p>${msg}</p>
       <label>التاريخ <input type="date" id="askDateIn" value="${def}"></label>
+      ${qtyOpt ? `<label style="margin-top:8px">${qtyOpt.label} (المطلوب ${qtyOpt.need}) <input type="number" id="askQtyIn" min="0" step="1" value="${qtyOpt.def}" inputmode="numeric"></label>` : ""}
       <div class="modal-actions"><button class="btn primary" id="askOk">تأكيد</button><button class="btn" id="askCancel">إلغاء</button></div>`;
     $("modal2").hidden = false;
     const done = v => { $("modal2").hidden = true; res(v); };
@@ -966,7 +1052,11 @@ function askDate(title, msg, def, minDate){
       const v = $("askDateIn").value;
       if (!v) { toast("اختار التاريخ"); return; }
       if (minDate && v < minDate && !confirm("التاريخ ده قبل تاريخ بداية المرحلة. متأكد؟")) return;
-      done(v);
+      if (qtyOpt) {
+        const q = parseInt($("askQtyIn").value, 10);
+        if (isNaN(q) || q < 0) { toast("اكتب العدد المكتمل"); return; }
+        done({ date: v, qty: q });
+      } else done(v);
     };
     $("askCancel").onclick = () => done(null);
   });
@@ -988,6 +1078,7 @@ function renderRoute(){
     let dates = "";
     if (s.end) dates = `من <input type="date" data-rd="start" data-i="${i}" value="${s.start}"> إلى <input type="date" data-rd="end" data-i="${i}" value="${s.end}"> <span>(${daysBetween(s.start, s.end)} يوم)</span>`;
     else if (i === ci) dates = `${s.type === "ex" ? "تاريخ الإرسال" : "منذ"} <input type="date" data-rd="start" data-i="${i}" value="${s.start}"> <span>(${daysBetween(s.start)} يوم)</span>`;
+    if (s.end || i === ci) dates += ` <span>${s.type === "ex" ? "المستلم" : "المكتمل"} <input type="number" min="0" step="1" data-rq="1" data-i="${i}" value="${s.qty || 0}"> / ${p.qty || 1}</span>`;
     const editable = !s.end;
     const btns = editable ? `<div class="sbtns">
         <button class="btn icon" data-ract="up" data-i="${i}" ${i <= firstEditable ? "disabled" : ""}>▲</button>
@@ -1005,6 +1096,7 @@ function renderRoute(){
   openModal(`
     <h3>🛠 مسار تصنيع: ${esc(p.name)}</h3>
     <div class="muted ltr" style="text-align:right">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>
+    <div class="muted">الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1}</b></div>
     <p>${badgeHTML(p)}</p>
     <div>${steps || `<div class="empty">اختار المراحل اللي الجزء محتاجها بالترتيب من القائمة تحت</div>`}</div>
     ${p.assemblyDate ? "" : `<div class="route-add"><select id="routeAdd">${routeOptions()}</select></div>`}
@@ -1019,7 +1111,7 @@ function renderRoute(){
     const [type, ref] = sel.value.split(":"); if (!ref) return;
     const src = type === "in" ? stages.find(s => s.id === ref) : shops.find(s => s.id === ref);
     if (!src) return;
-    p.route.push({ id: uid(), type, ref, label: type === "in" ? stageLabel(src) : src.name, start: "", end: "" });
+    p.route.push({ id: uid(), type, ref, label: type === "in" ? stageLabel(src) : src.name, start: "", end: "", qty: 0 });
     normalize(p);
     await savePart(p);
   };
@@ -1045,6 +1137,14 @@ $("modalBox").addEventListener("click", async e => {
   await savePart(p);
 });
 $("modalBox").addEventListener("change", async e => {
+  const q = e.target.closest("[data-rq]");
+  if (q && routeId) {
+    const p = findPart(routeId); if (!p) return;
+    const v = parseInt(q.value, 10);
+    if (isNaN(v) || v < 0) { renderRoute(); return; }
+    p.route[+q.dataset.i].qty = v;
+    await savePart(p); return;
+  }
   const t = e.target.closest("[data-rd]"); if (!t || !routeId) return;
   const p = findPart(routeId); if (!p || !t.value) { renderRoute(); return; }
   const i = +t.dataset.i, f = t.dataset.rd;
@@ -1056,7 +1156,7 @@ $("modalBox").addEventListener("change", async e => {
 });
 
 /* ===================== الأدمن (باسورد) ===================== */
-const ADMIN_HASH = "846cd37f";
+const ADMIN_HASH = "67b0c197";
 const ADMIN_MINUTES = 15;
 let adminUntil = 0, adminTimer = null;
 const isAdmin = () => Date.now() < adminUntil;
@@ -1096,7 +1196,7 @@ $("btnLock").onclick = () => { setAdmin(false); toast("تم القفل 🔒"); }
 /* ===================== إدارة القوائم ===================== */
 async function saveLists(){
   listsUpdatedAt = Date.now();
-  await putMeta("lists", { stages, shops, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
+  await putMeta("lists", listsData());
   renderLists(); refreshModelSelects(); renderMachines();
   if (routeId) renderRoute();
 }
@@ -1110,6 +1210,7 @@ function listRow(i, text, kind, len, ltr){
 const LISTS = {
   s:  { arr: () => stages,       text: x => stageLabel(x), el: "stagesEditor" },
   h:  { arr: () => shops,        text: x => x.name,        el: "shopsEditor" },
+  mt: { arr: () => materialsList, text: x => x,            el: "materialsEditor", ltr: true },
   sh: { arr: () => shapesList,   text: x => x,             el: "shapesEditor",   ltr: true },
   fl: { arr: () => fillingsList, text: x => x,             el: "fillingsEditor", ltr: true }
 };
@@ -1145,6 +1246,10 @@ $("addShop").onclick = () => addToList(
   () => !$("newShop").value.trim() ? "اكتب اسم الورشة" : "",
   () => shops.push({ id: uid(), name: $("newShop").value.trim() }),
   () => { $("newShop").value = ""; });
+$("addMat").onclick = () => addToList(
+  () => { const v = $("newMatIn").value.trim(); return !v ? "اكتب اسم الخامة" : materialsList.includes(v) ? "موجودة بالفعل" : ""; },
+  () => materialsList.push($("newMatIn").value.trim()),
+  () => { $("newMatIn").value = ""; });
 $("addShape").onclick = () => addToList(
   () => { const v = $("newShapeIn").value.trim(); return !v ? "اكتب شكل الماكينة" : shapesList.includes(v) ? "موجود بالفعل" : ""; },
   () => shapesList.push($("newShapeIn").value.trim()),
@@ -1169,21 +1274,48 @@ function renderMachines(){
     const n = parts.filter(p => p.machineNo === m.no).length;
     const bad = !shapesList.includes(m.shape) || !fillingsList.includes(m.filling);
     return `<tr><td class="ltr"><b>${esc(m.no)}</b></td><td class="ltr">${esc(m.shape)}</td><td class="ltr">${esc(m.filling)}${bad ? ' <span class="late" title="مش موجود في القوائم">⚠</span>' : ""}</td><td>${n}</td>
-      <td class="admin-only"><div class="row-actions"><button class="btn icon" data-mact="edit" data-no="${esc(m.no)}">✏</button><button class="btn icon danger" data-mact="del" data-no="${esc(m.no)}">🗑</button></div></td></tr>`;
+      <td><div class="row-actions"><button class="btn icon" data-mact="edit" data-no="${esc(m.no)}">✏</button><button class="btn icon danger" data-mact="del" data-no="${esc(m.no)}">🗑</button></div></td></tr>`;
   }).join("") || `<tr><td colspan="5" class="empty">لا توجد ماكينات مسجلة — استوردها من Excel أو أضفها يدوي</td></tr>`;
 }
 $("machSearch").oninput = renderMachines;
 $("machBody").addEventListener("click", async e => {
   const t = e.target.closest("[data-mact]"); if (!t) return;
-  if (!await requireAdmin()) return;
   const m = machines.find(x => x.no === t.dataset.no); if (!m) return;
-  if (t.dataset.mact === "edit") {
-    $("newMachNo").value = m.no; setSel($("newMachShape"), m.shape); setSel($("newMachFill"), m.filling);
-    $("newMachNo").scrollIntoView({ behavior: "smooth", block: "center" });
-  } else if (confirm(`حذف الماكينة ${m.no} من القائمة؟\n(الأجزاء المسجلة عليها مش هتتأثر)`)) {
+  if (t.dataset.mact === "edit") { openMachineForm(m); return; }
+  if (!await requireAdmin()) return;      // الحذف بالباسورد بس
+  const n = parts.filter(p => p.machineNo === m.no).length;
+  if (confirm(`حذف الماكينة ${m.no} من القائمة؟` + (n ? `\n(عليها ${n} جزء مسجل — مش هيتأثروا)` : ""))) {
     machines = machines.filter(x => x !== m); await saveMachines(); toast("تم الحذف");
   }
 });
+/* نافذة إضافة / تعديل ماكينة */
+function openMachineForm(m, presetNo){
+  const opts = (list, v, ph) => `<option value="">${ph}</option>` + [...list, ...(v && !list.includes(v) ? [v] : [])].map(x => `<option value="${esc(x)}" ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
+  $("modal2Box").innerHTML = `<h3>${m ? "✏ تعديل ماكينة" : "➕ إضافة ماكينة جديدة"}</h3>
+    <label>رقم الماكينة <input id="mfNo" dir="ltr" value="${esc(m ? m.no : presetNo || "")}" ${m ? "readonly" : ""}></label>
+    <label style="margin-top:8px">شكل الماكينة <select id="mfShape" dir="ltr">${opts(shapesList, m && m.shape, "— اختر —")}</select></label>
+    <label style="margin-top:8px">نظام التعبئة <select id="mfFill" dir="ltr">${opts(fillingsList, m && m.filling, "— اختر —")}</select></label>
+    <div class="modal-actions"><button class="btn primary" id="mfOk">💾 حفظ</button>${m ? "" : `<button class="btn" id="mfMore">💾 حفظ وإضافة غيرها</button>`}<button class="btn" id="mfCancel">إلغاء</button></div>`;
+  $("modal2").hidden = false;
+  setTimeout(() => (m ? $("mfShape") : $("mfNo")).focus(), 50);
+  const save = async more => {
+    const no = $("mfNo").value.trim(), shape = $("mfShape").value, filling = $("mfFill").value;
+    if (!no || !shape || !filling) { toast("اكتب رقم الماكينة واختار الشكل ونظام التعبئة"); return; }
+    const ex = m || findMachine(no);
+    if (ex && !m && !confirm(`الماكينة ${ex.no} متسجلة قبل كده (${ex.shape} / ${ex.filling}). تعدّل موديلها؟`)) return;
+    if (ex) { ex.shape = shape; ex.filling = filling; } else machines.push({ no, shape, filling });
+    await saveMachines();
+    toast(ex ? "تم تعديل الماكينة ✔" : "تمت إضافة الماكينة ✔");
+    if (more) { $("mfNo").value = ""; $("mfNo").focus(); }
+    else $("modal2").hidden = true;
+    updateModelBox();
+    await syncPartsModels([ex || findMachine(no)]);
+  };
+  $("mfOk").onclick = () => save(false);
+  if ($("mfMore")) $("mfMore").onclick = () => save(true);
+  $("mfCancel").onclick = () => { $("modal2").hidden = true; };
+}
+$("btnNewMach").onclick = () => openMachineForm(null);
 /* تحديث موديل الأجزاء المسجلة على نفس الماكينات */
 async function syncPartsModels(changed){
   const map = new Map(changed.map(m => [m.no.toLowerCase(), m]));
@@ -1193,23 +1325,12 @@ async function syncPartsModels(changed){
   await reload();
   return diff.length;
 }
-$("addMach").onclick = async () => {
-  if (!await requireAdmin()) return;
-  const no = $("newMachNo").value.trim(), shape = $("newMachShape").value, filling = $("newMachFill").value;
-  if (!no || !shape || !filling) { toast("اكتب رقم الماكينة واختار الشكل ونظام التعبئة"); return; }
-  const ex = machines.find(x => x.no.toLowerCase() === no.toLowerCase());
-  if (ex) { ex.shape = shape; ex.filling = filling; } else machines.push({ no, shape, filling });
-  await saveMachines();
-  $("newMachNo").value = ""; $("newMachShape").value = ""; $("newMachFill").value = "";
-  toast(ex ? "تم تعديل الماكينة ✔" : "تمت إضافة الماكينة ✔");
-  await syncPartsModels([ex || machines.find(x => x.no === no)]);
-};
 $("btnMachTpl").onclick = () => saveXlsx([
   { name: "الماكينات", header: ["رقم الماكينة", "شكل الماكينة", "نظام التعبئة"], rows: machines.length ? machines.map(m => [m.no, m.shape, m.filling]) : [["101", shapesList[0] || "", fillingsList[0] || ""]] },
   { name: "أشكال الماكينات", header: ["شكل الماكينة (اكتبه بنفس الشكل)"], rows: shapesList.map(x => [x]) },
   { name: "أنظمة التعبئة", header: ["نظام التعبئة (اكتبه بنفس الشكل)"], rows: fillingsList.map(x => [x]) }
 ], "نموذج_الماكينات");
-$("btnImpMach").onclick = async () => { if (await requireAdmin()) $("machFile").click(); };
+$("btnImpMach").onclick = () => $("machFile").click();
 
 /* ----- قراءة ملف Excel (xlsx) أو CSV بدون مكتبات ----- */
 async function unzip(buf){
@@ -1289,7 +1410,6 @@ const matchList = (v, list) => list.find(x => norm(x) === norm(v)) || null;
 
 $("machFile").onchange = async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
-  if (!isAdmin()) { toast("لازم دخول الأدمن"); return; }
   let rows;
   try { rows = await readTable(file); } catch (err) { toast("خطأ في قراءة الملف: " + err.message); return; }
   // تحديد صف العناوين والأعمدة
@@ -1337,15 +1457,12 @@ function groupByStage(list){
   const add = (key, title, kind) => { if (!groups.has(key)) groups.set(key, { key, title, kind, items: [] }); return groups.get(key); };
   add("none", "لم تحدد مراحلها", "none");
   stages.forEach(s => add("in:" + s.id, stageLabel(s), "in"));
-  shops.forEach(s => add("ex:" + s.id, "🚚 ورشة خارجية: " + s.name, "ex"));
   add("ready", "✔ جاهزة للتسليم لصالة التجميع", "ready");
   for (const p of list.filter(p => !p.assemblyDate)) {
     const st = statusOf(p);
+    if (st.code === "ex") continue;     // الورش الخارجية ليها تقرير لوحدها
     if (st.code === "none" || st.code === "ready") groups.get(st.code).items.push({ p, since: st.since });
-    else {
-      const k = st.step.type + ":" + st.step.ref;
-      add(k, (st.step.type === "ex" ? "🚚 ورشة خارجية: " : "") + st.step.label + " (محذوفة من القائمة)", st.step.type).items.push({ p, since: st.since });
-    }
+    else add("in:" + st.step.ref, st.step.label + " (محذوفة من القائمة)", "in").items.push({ p, since: st.since, step: st.step });
   }
   return [...groups.values()];
 }
@@ -1362,7 +1479,7 @@ function externalTrips(list){
 function renderTiles(){
   const act = parts.filter(p => !p.assemblyDate);
   $("tn-status").textContent = `${act.length} جزء جاري`;
-  $("tn-stages").textContent = `${act.filter(p => ["in","ex"].includes(statusOf(p).code)).length} جزء في مراحل`;
+  $("tn-stages").textContent = `${act.filter(p => statusOf(p).code === "in").length} جزء داخل الورشة`;
   $("tn-shops").textContent = `${externalTrips(parts).filter(t => t.atShop).length} جزء عند الورش`;
   $("tn-asm").textContent = `${parts.filter(p => p.assemblyDate).length} جزء مسلّم`;
 }
@@ -1385,21 +1502,24 @@ function renderReport(){
         <div class="stat"><b>${list.filter(p => p.assemblyDate).length}</b><span>في صالة التجميع</span></div>
       </div>
       <div class="table-wrap"><table class="rtable">
-        <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>المكان الحالي</th><th>التقدم</th></tr></thead>
+        <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>العدد</th><th>المكان الحالي</th><th>المراحل</th></tr></thead>
         <tbody>${rows.map(p => { const d = p.route.filter(s => s.end).length; return `<tr>
           <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
           <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-          <td>${badgeHTML(p)}</td><td>${p.route.length ? `${d} / ${p.route.length}` : "-"}</td>
-          </tr>`; }).join("") || `<tr><td colspan="6" class="empty">لا توجد أجزاء جارية</td></tr>`}</tbody></table></div>`;
+          <td>${p.qty || 1} قطعة</td>
+          <td>${badgeHTML(p)}${curQtyHTML(p)}</td><td>${p.route.length ? `${d} / ${p.route.length}` : "-"}</td>
+          </tr>`; }).join("") || `<tr><td colspan="7" class="empty">لا توجد أجزاء جارية</td></tr>`}</tbody></table></div>`;
   }
 
   else if (currentRep === "stages") {
-    body.innerHTML = groupByStage(list).map(g => `
+    const exN = active.filter(p => statusOf(p).code === "ex").length;
+    body.innerHTML = (exN ? `<div class="card" style="background:#fdf0e1;box-shadow:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap">🚚 فيه <b>${exN}</b> جزء في ورش خارجية — تفاصيلهم في تقرير الورش الخارجية <button class="btn small" onclick="selectReport('shops')">افتح التقرير</button></div>` : "") + groupByStage(list).map(g => `
       <details class="grp ${g.items.length ? "" : "zero"} ${g.kind === "ex" ? "exg" : ""}" ${g.items.length ? "open" : ""}>
         <summary><span>${esc(g.title)}</span><span class="c">${g.items.length}</span></summary>
-        ${g.items.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>منذ</th><th>المدة</th><th></th></tr></thead><tbody>
-          ${sortByMachine(g.items.map(i => i.p)).map(p => { const it = g.items.find(i => i.p === p); return `<tr>
+        ${g.items.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>العدد المكتمل</th><th>منذ</th><th>المدة</th><th></th></tr></thead><tbody>
+          ${sortByMachine(g.items.map(i => i.p)).map(p => { const it = g.items.find(i => i.p === p), stp = statusOf(p).step; return `<tr>
             <td>${esc(p.name)}</td><td class="ltr">#${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
+            <td>${stp ? qtyBadge(stp.qty || 0, p.qty || 1) : `${p.qty || 1} قطعة`}</td>
             <td>${fmt(it.since)}</td><td>${daysCell(it.since ? daysBetween(it.since) : "")}</td>
             <td><button class="btn icon" data-act="route" data-id="${p.id}">🛠</button></td></tr>`; }).join("")}
         </tbody></table>` : ""}
@@ -1415,8 +1535,9 @@ function renderReport(){
       const now = ts.filter(t => t.atShop).length;
       return `<details class="grp exg ${ts.length ? "" : "zero"}" ${now ? "open" : ""}>
         <summary><span>🚚 ${esc(s.name)} <span class="muted">— عند الورشة الآن: ${now} / إجمالي المرسل: ${ts.length}</span></span><span class="c">${now}</span></summary>
-        ${ts.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>تاريخ الإرسال</th><th>تاريخ الاستلام</th><th>المدة</th></tr></thead><tbody>
+        ${ts.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>العدد المكتمل</th><th>تاريخ الإرسال</th><th>تاريخ الاستلام</th><th>المدة</th></tr></thead><tbody>
           ${ts.map(t => `<tr><td>${esc(t.p.name)}</td><td class="ltr">#${esc(t.p.machineNo)}</td><td class="ltr model">${esc(modelOf(t.p))}</td>
+            <td>${qtyBadge(t.step.qty || 0, t.p.qty || 1)}</td>
             <td>${fmt(t.sent)}</td><td>${t.back ? fmt(t.back) : `<span class="badge ex">لسه عند الورشة</span>`}</td>
             <td>${t.back ? daysBetween(t.sent, t.back) + " يوم" : daysCell(daysBetween(t.sent))}</td></tr>`).join("")}
         </tbody></table>` : ""}</details>`;
@@ -1427,47 +1548,49 @@ function renderReport(){
     const rows = list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate) || byMachine(a.machineNo, b.machineNo));
     body.innerHTML = `<div class="count">عدد الأجزاء المسلمة لصالة التجميع: ${rows.length}</div>
       <div class="table-wrap"><table class="rtable">
-      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>تاريخ التسليم</th><th></th></tr></thead>
+      <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد</th><th>تاريخ التسليم</th><th></th></tr></thead>
       <tbody>${rows.map(p => `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
         <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${p.qty || 1} قطعة</td>
         <td><span class="badge asm">${fmt(p.assemblyDate)}</span></td>
         <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 السجل</button><button class="btn small" data-act="unasm" data-id="${p.id}">↩ إرجاع</button></div></td>
-      </tr>`).join("") || `<tr><td colspan="6" class="empty">لم يتم تسليم أجزاء بعد</td></tr>`}</tbody></table></div>`;
+      </tr>`).join("") || `<tr><td colspan="8" class="empty">لم يتم تسليم أجزاء بعد</td></tr>`}</tbody></table></div>`;
   }
 }
 
 /* ===================== شيتات Excel ===================== */
+const curDone = p => { const st = statusOf(p); return st.step ? (st.step.qty || 0) : ""; };
 function sheetParts(list){
-  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","المكان الحالي","منذ","تاريخ التسليم للتجميع","ملاحظات","تاريخ التسجيل"],
-    rows: sortByMachine(list).map(p => { const st = statusOf(p); return [p.name, p.machineNo, p.shape, p.filling, modelOf(p), st.text, st.code === "asm" ? "" : fmt(st.since), fmt(p.assemblyDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
+  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","ملاحظات","تاريخ التسجيل"],
+    rows: sortByMachine(list).map(p => { const st = statusOf(p); return [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), st.code === "asm" ? "" : fmt(st.since), fmt(p.assemblyDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
 }
 function sheetStatus(list){
-  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","الموديل","المكان الحالي","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
-    rows: sortByMachine(list.filter(p => !p.assemblyDate)).map(p => { const st = statusOf(p); return [p.name, p.machineNo, modelOf(p), st.text, fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
+  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
+    rows: sortByMachine(list.filter(p => !p.assemblyDate)).map(p => { const st = statusOf(p); return [p.name, p.machineNo, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
 }
 function sheetStages(list){
   const rows = [];
   groupByStage(list).forEach(g => sortByMachine(g.items.map(i => i.p)).forEach(p => {
     const it = g.items.find(i => i.p === p);
-    rows.push([g.title.replace("🚚 ", "").replace("✔ ", ""), p.name, p.machineNo, modelOf(p), fmt(it.since), it.since ? daysBetween(it.since) : ""]);
+    rows.push([g.title.replace("✔ ", ""), p.name, p.machineNo, modelOf(p), p.qty || 1, curDone(p), fmt(it.since), it.since ? daysBetween(it.since) : ""]);
   }));
-  return { name: "حسب المرحلة", header: ["المرحلة / المكان","اسم الجزء","رقم الماكينة","الموديل","منذ","المدة (يوم)"], rows };
+  return { name: "حسب المرحلة", header: ["المرحلة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","العدد المكتمل","منذ","المدة (يوم)"], rows };
 }
 function sheetShops(list){
   const order = new Map(shops.map((s, i) => [s.id, i]));
   const rows = externalTrips(list).sort((a, b) => ((order.get(a.shopKey) ?? 99) - (order.get(b.shopKey) ?? 99)) || b.sent.localeCompare(a.sent))
-    .map(t => [t.shop, t.p.name, t.p.machineNo, modelOf(t.p), fmt(t.sent), fmt(t.back), t.back ? "تم الاستلام" : "عند الورشة", t.back ? daysBetween(t.sent, t.back) : daysBetween(t.sent)]);
-  return { name: "الورش الخارجية", header: ["الورشة","اسم الجزء","رقم الماكينة","الموديل","تاريخ الإرسال","تاريخ الاستلام","الحالة","المدة (يوم)"], rows };
+    .map(t => [t.shop, t.p.name, t.p.machineNo, modelOf(t.p), t.p.qty || 1, t.step.qty || 0, fmt(t.sent), fmt(t.back), t.back ? "تم الاستلام" : "عند الورشة", t.back ? daysBetween(t.sent, t.back) : daysBetween(t.sent)]);
+  return { name: "الورش الخارجية", header: ["الورشة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","العدد المكتمل","تاريخ الإرسال","تاريخ الاستلام","الحالة","المدة (يوم)"], rows };
 }
 function sheetAsm(list){
-  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","تاريخ التسليم"],
-    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, p.shape, p.filling, modelOf(p), fmt(p.assemblyDate)]) };
+  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد","تاريخ التسليم"],
+    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, fmt(p.assemblyDate)]) };
 }
 function sheetHistory(list){
   const rows = [];
-  sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
-  return { name: "سجل المراحل", header: ["اسم الجزء","رقم الماكينة","الموديل","م","النوع","المرحلة","من","إلى","المدة (يوم)","الحالة"], rows };
+  sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, p.qty || 1, s.start ? (s.qty || 0) : "", fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
+  return { name: "سجل المراحل", header: ["اسم الجزء","رقم الماكينة","الموديل","م","النوع","المرحلة","العدد المطلوب","العدد المكتمل","من","إلى","المدة (يوم)","الحالة"], rows };
 }
 $("btnXlsRep").onclick = () => {
   const l = repParts();
@@ -1487,7 +1610,7 @@ $("xMach").onclick = () => saveXlsx([sheetMachines()], "الماكينات");
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-act]"); if (!t) return;
   const id = t.dataset.id;
-  ({ edit: startEdit, del: removePart, route: openRoute, next: advance, deliver, unasm: undoAssembly,
+  ({ edit: startEdit, del: removePart, route: openRoute, next: advance, deliver, unasm: undoAssembly, setqty: setQty,
      view: id => { const p = findPart(id); if (p) openViewer(p.photo, `${p.name}_${p.machineNo}`); } })[t.dataset.act]?.(id);
 });
 
@@ -1514,8 +1637,8 @@ $("btnExport").onclick = async () => {
   toast("جاري تجهيز الباك اب...");
   const all = await getAllParts(), out = [];
   for (const x of all) out.push({ ...x, photo: x.photo ? await blobToDataURL(x.photo) : null });
-  const data = { app: "workshop-tracker", version: 3, exportedAt: Date.now(),
-    lists: { stages, shops, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt },
+  const data = { app: "workshop-tracker", version: 4, exportedAt: Date.now(),
+    lists: listsData(),
     machines: { items: machines, updatedAt: machinesUpdatedAt }, parts: out };
   downloadBlob(new Blob([JSON.stringify(data)], { type: "application/json" }), `workshop_backup_${fileStamp()}.json`);
   localStorage.setItem("lastBackup", Date.now()); showLastBackup();
@@ -1540,8 +1663,9 @@ $("importFile").onchange = async e => {
   if (data.lists && (data.lists.updatedAt || 0) > listsUpdatedAt) {
     stages = data.lists.stages || stages; shops = data.lists.shops || shops;
     shapesList = data.lists.shapes || shapesList; fillingsList = data.lists.fillings || fillingsList;
+    materialsList = data.lists.materials || materialsList;
     listsUpdatedAt = data.lists.updatedAt;
-    await putMeta("lists", { stages, shops, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
+    await putMeta("lists", listsData());
     refreshModelSelects();
     listMsg = " — وتم تحديث القوائم";
   }
@@ -1572,17 +1696,26 @@ async function reload(){
     if (lists) {
       stages = lists.stages; shops = lists.shops; listsUpdatedAt = lists.updatedAt || 0;
       shapesList = lists.shapes || [...SHAPES]; fillingsList = lists.fillings || [...FILLINGS];
+      if (lists.materials) materialsList = lists.materials;
+      else await putMeta("lists", listsData());     // ترقية: إضافة قائمة الخامات
     }
     else {
       stages = DEFAULT_STAGES.map(([worker, dept], i) => ({ id: "s" + (i + 1), worker, dept }));   // أرقام ثابتة علشان تتطابق بين الموبايل والكمبيوتر
       shops = DEFAULT_SHOPS.map((name, i) => ({ id: "h" + (i + 1), name }));
       listsUpdatedAt = 1;   // افتراضي: أي قائمة متعدلة في باك اب تغلبه
-      await putMeta("lists", { stages, shops, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
+      await putMeta("lists", listsData());
     }
     const mc = await getMeta("machines");
     if (mc) { machines = mc.items || []; machinesUpdatedAt = mc.updatedAt || 0; }
+    /* ترقية: أي ماكينة متسجل عليها أجزاء ومش موجودة في قائمة الماكينات تتضاف تلقائياً */
+    let added = 0;
+    for (const p of await getAllParts()) {
+      if (p.machineNo && !findMachine(p.machineNo)) { machines.push({ no: p.machineNo, shape: p.shape, filling: p.filling }); added++; }
+    }
+    if (added) await saveMachines();
+    showPage(machines.length ? "parts" : "machines", true);
     refreshModelSelects();
-    renderLists(); showLastBackup(); updateModelPreview();
+    renderLists(); showLastBackup(); updateModelBox();
     await reload();
   } catch (err) { alert("خطأ في فتح قاعدة البيانات: " + err.message); }
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
