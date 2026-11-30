@@ -137,6 +137,7 @@
   .badge.ex{background:#fdf0e1;color:var(--ex)}
   .badge.ready{background:#e2f4ea;color:var(--ok)}
   .badge.asm{background:#efe9f8;color:var(--asm)}
+  .badge.cust{background:#e0f2f1;color:#00796b}
   .late{color:var(--danger);font-weight:600}
 
   /* كروت المراحل */
@@ -262,6 +263,7 @@
         <button class="nav-item" data-rep="shops">🚚 الورش الخارجية</button>
         <button class="nav-item" data-rep="store">📦 المخزن التام</button>
         <button class="nav-item" data-rep="asm">✅ صالة التجميع</button>
+        <button class="nav-item" data-rep="cust">🤝 تسليم للعميل</button>
         <button class="nav-item" data-rep="short">🔻 أجزاء ناقصة العدد</button>
         <button class="nav-item" data-rep="over">🔺 أجزاء زيادة في العدد</button>
       </div>
@@ -369,6 +371,7 @@
         <select id="filterStatus">
           <option value="active">الأجزاء الجارية</option>
           <option value="asm">في صالة التجميع</option>
+          <option value="cust">اتسلمت للعميل</option>
           <option value="all">الكل</option>
         </select>
         <button id="btnXlsParts" class="btn ghost">📊 Excel</button>
@@ -411,6 +414,7 @@
       <button class="tile" data-rep="shops"><span class="ti">🚚</span><b>الورش الخارجية</b><span>الأجزاء المرسلة لكل ورشة وتواريخها</span><span class="num" id="tn-shops"></span></button>
       <button class="tile" data-rep="store"><span class="ti">📦</span><b>المخزن التام</b><span>الأجزاء اللي وصلت المخزن بالعدد</span><span class="num" id="tn-store"></span></button>
       <button class="tile" data-rep="asm"><span class="ti">✅</span><b>صالة التجميع</b><span>الأجزاء المسلمة بتاريخ التسليم</span><span class="num" id="tn-asm"></span></button>
+      <button class="tile" data-rep="cust"><span class="ti">🤝</span><b>تسليم للعميل</b><span>قطع الغيار اللي خلصت واتسلمت للعميل</span><span class="num" id="tn-cust"></span></button>
       <button class="tile" data-rep="short"><span class="ti">🔻</span><b>أجزاء ناقصة العدد</b><span>اتنقلت بعدد أقل من المطلوب ولسه ما وصلتش المخزن</span><span class="num" id="tn-short"></span></button>
       <button class="tile" data-rep="over"><span class="ti">🔺</span><b>أجزاء زيادة في العدد</b><span>اتسجل فيها عدد أكتر من المطلوب — راجع الأعداد</span><span class="num" id="tn-over"></span></button>
     </div>
@@ -718,7 +722,7 @@ const isStoreStage = st => st && (st.store !== undefined ? !!st.store : /مخز�
 const isStoreStep = s => s && s.type === "in" && (stages.some(st => st.id === s.ref) ? isStoreStage(stages.find(st => st.id === s.ref)) : /مخزن/.test(s.label || ""));
 /* الجزء موجود في المخزن دلوقتي: المرحلة الحالية مخزن، أو خلص مراحله وآخرها مخزن */
 function storeInfo(p){
-  if (p.assemblyDate || !p.route.length) return null;
+  if (isDone(p) || !p.route.length) return null;
   const i = curIdx(p);
   if (i >= 0) return isStoreStep(p.route[i]) ? { step: p.route[i], idx: i, since: p.route[i].start } : null;
   const last = p.route[p.route.length - 1];
@@ -727,25 +731,32 @@ function storeInfo(p){
 const storeQty = (p, si) => si.step.qty || (si.idx > 0 ? p.route[si.idx - 1].qty || 0 : 0);
 /* فروق الأعداد — بتختفي لما الجزء يوصل المخزن أو صالة التجميع */
 function qtyIssues(p, kind){
-  if (p.assemblyDate || storeInfo(p)) return [];
+  if (isDone(p) || storeInfo(p)) return [];
   const need = p.qty || 1, ci = curIdx(p);
   return p.route.map((s, i) => ({ s, i })).filter(({ s, i }) =>
     kind === "short" ? (s.end && (s.qty || 0) < need) : ((s.end || i === ci) && (s.qty || 0) > need));
 }
 const curIdx = p => p.route.findIndex(s => !s.end);
+/* الجزء خلص: اتسلم لصالة التجميع (أجزاء الماكينات) أو اتسلم للعميل (قطع الغيار) */
+const isDone = p => !!(p.assemblyDate || p.customerDate);
+const destName = p => isSpare(p) ? "العميل" : "صالة التجميع";
+const destIcon = p => isSpare(p) ? "🤝" : "🏭";
+const destTo = p => isSpare(p) ? "للعميل" : "لصالة التجميع";
 function statusOf(p){
+  if (p.customerDate) return { code: "cust", text: "اتسلم للعميل", since: p.customerDate };
   if (p.assemblyDate) return { code: "asm", text: "صالة التجميع", since: p.assemblyDate };
   if (!p.route.length) return { code: "none", text: "لم تحدد المراحل", since: "" };
   const i = curIdx(p);
-  if (i < 0) return { code: "ready", text: "جاهز للتسليم لصالة التجميع", since: p.route[p.route.length - 1].end };
+  if (i < 0) return { code: "ready", text: `جاهز للتسليم ${destTo(p)}`, since: p.route[p.route.length - 1].end };
   const s = p.route[i];
   return { code: s.type, text: s.type === "ex" ? "ورشة خارجية: " + s.label : s.label, since: s.start, step: s, idx: i };
 }
 function badgeHTML(p){
   const st = statusOf(p);
-  const d = st.since && st.code !== "asm" ? daysBetween(st.since) : "";
+  const fin = st.code === "asm" || st.code === "cust";
+  const d = st.since && !fin ? daysBetween(st.since) : "";
   return `<span class="badge ${st.code}">${esc(st.text)}</span>` +
-    (st.since ? ` <span class="muted">${st.code === "asm" ? "بتاريخ" : "منذ"} ${fmt(st.since)}${d !== "" && st.code !== "asm" ? ` (${d} يوم)` : ""}</span>` : "");
+    (st.since ? ` <span class="muted">${fin ? "بتاريخ" : "منذ"} ${fmt(st.since)}${d !== "" ? ` (${d} يوم)` : ""}</span>` : "");
 }
 /* بعد أي تعديل في المسار: المرحلة الحالية لازم يكون ليها تاريخ بداية، واللي بعدها فاضية */
 function normalize(p){
@@ -764,7 +775,7 @@ const findPart = id => parts.find(p => p.id === id);
 
 /* ===================== القائمة الجانبية والتنقل ===================== */
 const PAGES = { machines: "📦 الأجزاء — أرقام الماكينات", parts: "📦 الأجزاء — تسجيل الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات" };
-const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", store: "📦 المخزن التام", asm: "✅ صالة التجميع", short: "🔻 أجزاء ناقصة العدد", over: "🔺 أجزاء زيادة في العدد" };
+const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", store: "📦 المخزن التام", asm: "✅ صالة التجميع", cust: "🤝 تسليم للعميل", short: "🔻 أجزاء ناقصة العدد", over: "🔺 أجزاء زيادة في العدد" };
 let currentPage = "parts";
 let pinned = localStorage.getItem("navPinned") === "1";
 const wide = () => window.innerWidth >= 900;
@@ -970,6 +981,7 @@ $("partForm").onsubmit = async e => {
     photo: formPhoto || null,
     route: old ? old.route : [],
     assemblyDate: old ? old.assemblyDate : null,
+    customerDate: old ? old.customerDate || null : null,
     createdAt: old ? old.createdAt : now,
     updatedAt: now
   };
@@ -1026,7 +1038,7 @@ function partsFiltered(){
   const fm = $("filterMachine").value, fs = $("filterShape").value, st = $("filterStatus").value;
   return parts.filter(x =>
     matchLink(x, fm) && (!fs || x.shape === fs) &&
-    (st === "all" || (st === "asm" ? !!x.assemblyDate : !x.assemblyDate)) && matchQ(x, q));
+    (st === "all" || (st === "asm" ? !!x.assemblyDate : st === "cust" ? !!x.customerDate : !isDone(x))) && matchQ(x, q));
 }
 function renderParts(){
   const rows = partsFiltered();
@@ -1063,7 +1075,7 @@ function nextBtnText(p){
 }
 function renderFlow(){
   const q = $("flowSearch").value.trim().toLowerCase(), fm = $("flowMachine").value, fs = $("flowStatus").value;
-  const rows = parts.filter(p => !p.assemblyDate && matchLink(p, fm) &&
+  const rows = parts.filter(p => !isDone(p) && matchLink(p, fm) &&
     (!fs || statusOf(p).code === fs) && matchQ(p, q));
   $("flowCount").textContent = `عدد الأجزاء الجارية: ${rows.length}`;
   if (!rows.length) { $("flowList").innerHTML = `<div class="empty">لا توجد أجزاء</div>`; return; }
@@ -1071,8 +1083,8 @@ function renderFlow(){
     const st = statusOf(p), done = p.route.filter(s => s.end).length, tot = p.route.length;
     let acts;
     if (st.code === "none") acts = `<button class="btn small primary" data-act="route" data-id="${p.id}">➕ تحديد مراحل التصنيع</button>`;
-    else if (st.code === "ready") acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم لصالة التجميع</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
-    else if (storeInfo(p)) acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم من المخزن لصالة التجميع</button><button class="btn small" data-act="setqty" data-id="${p.id}">🔢 العدد</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
+    else if (st.code === "ready") acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم ${destTo(p)}</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
+    else if (storeInfo(p)) acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم من المخزن ${destTo(p)}</button><button class="btn small" data-act="setqty" data-id="${p.id}">🔢 العدد</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     else acts = `<button class="btn small primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button><button class="btn small" data-act="setqty" data-id="${p.id}" title="تحديث العدد المكتمل">🔢 المكتمل</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     return `<div class="pcard">
       <div class="ph">${thumbHTML(p)}</div>
@@ -1095,11 +1107,11 @@ async function advance(id){
   let title, msg;
   if (cur.type === "ex") {
     title = `📥 استلام من ورشة ${cur.label}`;
-    msg = `تاريخ رجوع الجزء "${p.name}" للمصنع.` + (nx ? `<br>بعدها ينتقل إلى: <b>${esc(nx.label)}</b>` : `<br>دي آخر مرحلة، الجزء هيبقى جاهز للتسليم لصالة التجميع.`);
+    msg = `تاريخ رجوع الجزء "${p.name}" للمصنع.` + (nx ? `<br>بعدها ينتقل إلى: <b>${esc(nx.label)}</b>` : `<br>دي آخر مرحلة، الجزء هيبقى جاهز للتسليم ${destTo(p)}.`);
   } else {
     title = `✔ إنهاء مرحلة: ${cur.label}`;
     msg = nx ? (nx.type === "ex" ? `وإرسال الجزء إلى ورشة <b>${esc(nx.label)}</b> بنفس التاريخ.` : `والانتقال إلى: <b>${esc(nx.label)}</b>`)
-             : `دي آخر مرحلة، الجزء هيبقى جاهز للتسليم لصالة التجميع.`;
+             : `دي آخر مرحلة، الجزء هيبقى جاهز للتسليم ${destTo(p)}.`;
   }
   const need = p.qty || 1;
   const r = await askDate(title, msg, today(), cur.start, { def: cur.qty || need, need, label: cur.type === "ex" ? "العدد المستلم من الورشة" : "العدد المكتمل في المرحلة" });
@@ -1109,21 +1121,24 @@ async function advance(id){
   cur.end = r.date; cur.qty = r.qty;
   if (nx) { nx.start = r.date; if (isStoreStep(nx)) nx.qty = r.qty; }   // العدد الواصل للمخزن
   await savePart(p);
-  toast(nx ? `انتقل إلى: ${nx.label}` : "خلصت المراحل — جاهز للتسليم ✔");
+  toast(nx ? `انتقل إلى: ${nx.label}` : `خلصت المراحل — جاهز للتسليم ${destTo(p)} ✔`);
 }
-/* التسليم لصالة التجميع */
+/* التسليم النهائي: أجزاء الماكينات ← صالة التجميع، قطع الغيار ← العميل */
 async function deliver(id){
   const p = findPart(id); if (!p) return;
+  const spare = isSpare(p), dest = destName(p);
   const ci = curIdx(p), fromStore = ci >= 0 && ci === p.route.length - 1 && isStoreStep(p.route[ci]);
-  if (ci >= 0 && !fromStore && !confirm("لسه فيه مراحل ما خلصتش. تسلّم الجزء لصالة التجميع برضه؟")) return;
+  if (ci >= 0 && !fromStore && !confirm(`لسه فيه مراحل ما خلصتش. تسلّم الجزء ${destTo(p)} برضه؟`)) return;
   const lastEnd = fromStore ? p.route[ci].start : (p.route.length ? p.route[p.route.length - 1].end : "");
-  const d = await askDate("🏭 تسليم لصالة التجميع", `الجزء "<b>${esc(p.name)}</b>" — ماكينة ${esc(p.machineNo)}` + (fromStore ? "<br>من المخزن التام" : ""), today(), lastEnd);
+  const c = custOfPart(p);
+  const who = spare ? `قطعة الغيار "<b>${esc(p.name)}</b>"<br>العميل: 👤 ${esc(custLabel(c))}${c && c.phone ? " — 📞 " + telHTML(c.phone) : ""}` : `الجزء "<b>${esc(p.name)}</b>" — ماكينة ${esc(p.machineNo)}`;
+  const d = await askDate(`${destIcon(p)} تسليم ${destTo(p)}`, who + (fromStore ? "<br>من المخزن التام" : ""), today(), lastEnd);
   if (!d) return;
   if (fromStore) { p.route[ci].end = d; if (!p.route[ci].qty) p.route[ci].qty = storeQty(p, { step: p.route[ci], idx: ci }); }
-  p.assemblyDate = d;
+  if (spare) p.customerDate = d; else p.assemblyDate = d;
   await savePart(p);
   if (routeId === id) closeModal();
-  toast("تم التسليم لصالة التجميع ✔");
+  toast(`تم التسليم ${destTo(p)} ✔`);
 }
 /* تحديث العدد المكتمل في المرحلة الحالية من غير نقل */
 async function setQty(id){
@@ -1148,8 +1163,8 @@ function curQtyHTML(p){
 const qtyBadge = (done, need) => `<span class="qty ${done < need ? "part" : done > need ? "over" : ""}">مكتمل ${done}/${need}${done > need ? " ⚠" : ""}</span>`;
 async function undoAssembly(id){
   const p = findPart(id); if (!p) return;
-  if (!confirm(`إرجاع "${p.name}" من صالة التجميع للأجزاء الجارية؟`)) return;
-  p.assemblyDate = null;
+  if (!confirm(`إرجاع "${p.name}" من ${p.customerDate ? "التسليم للعميل" : "صالة التجميع"} للأجزاء الجارية؟`)) return;
+  p.assemblyDate = null; p.customerDate = null;
   await savePart(p);
   toast("تم الإرجاع");
 }
@@ -1220,22 +1235,22 @@ function renderRoute(){
       <span class="dates">${dates}</span>${btns}</div>`;
   }).join("");
   let main = "";
-  if (p.assemblyDate) main = `<button class="btn" data-act="unasm" data-id="${p.id}">↩ إرجاع من صالة التجميع</button>`;
-  else if (st.code === "ready") main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">🏭 تسليم لصالة التجميع</button>`;
-  else if (storeInfo(p)) main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">🏭 تسليم من المخزن لصالة التجميع</button>`;
+  if (isDone(p)) main = `<button class="btn" data-act="unasm" data-id="${p.id}">↩ إرجاع من ${p.customerDate ? "التسليم للعميل" : "صالة التجميع"}</button>`;
+  else if (st.code === "ready") main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم ${destTo(p)}</button>`;
+  else if (storeInfo(p)) main = `<button class="btn ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم من المخزن ${destTo(p)}</button>`;
   else if (ci >= 0) main = `<button class="btn primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button>`;
-  const canUndo = p.route.some(s => s.end) && !p.assemblyDate;
+  const canUndo = p.route.some(s => s.end) && !isDone(p);
   openModal(`
     <h3>🛠 مسار تصنيع: ${esc(p.name)}</h3>
-    <div class="muted ltr" style="text-align:right">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>
+    ${p.machineNo ? `<div class="muted ltr" style="text-align:right">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>` : `<div>${spareTag}</div>`}
     <div class="muted">${(c => c ? `👤 ${esc(custLabel(c))}${c.phone ? " — 📞 " + telHTML(c.phone) : ""}<br>` : "")(custOfPart(p))}الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1}</b></div>
     <p>${badgeHTML(p)}</p>
     <div>${steps || `<div class="empty">اختار المراحل اللي الجزء محتاجها بالترتيب من القائمة تحت</div>`}</div>
-    ${p.assemblyDate ? "" : `<div class="route-add"><select id="routeAdd">${routeOptions()}</select></div>`}
+    ${isDone(p) ? "" : `<div class="route-add"><select id="routeAdd">${routeOptions()}</select></div>`}
     <div class="modal-actions">
       ${main}
       ${canUndo ? `<button class="btn" data-ract="undo">↩ تراجع خطوة</button>` : ""}
-      ${(!p.assemblyDate && st.code !== "ready" && ci >= 0) ? `<button class="btn ghost" data-act="deliver" data-id="${p.id}">🏭 تسليم مباشر</button>` : ""}
+      ${(!isDone(p) && st.code !== "ready" && ci >= 0 && !storeInfo(p)) ? `<button class="btn ghost" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم مباشر ${destTo(p)}</button>` : ""}
       <button class="btn ghost" onclick="closeModal()">إغلاق</button>
     </div>`);
   const sel = $("routeAdd");
@@ -1689,7 +1704,7 @@ function groupByStage(list){
   add("none", "لم تحدد مراحلها", "none");
   stages.forEach(s => add("in:" + s.id, stageLabel(s), "in"));
   add("ready", "✔ جاهزة للتسليم لصالة التجميع", "ready");
-  for (const p of list.filter(p => !p.assemblyDate)) {
+  for (const p of list.filter(p => !isDone(p))) {
     const st = statusOf(p);
     if (st.code === "ex") continue;     // الورش الخارجية ليها تقرير لوحدها
     if (st.code === "none" || st.code === "ready") groups.get(st.code).items.push({ p, since: st.since });
@@ -1702,17 +1717,18 @@ function externalTrips(list){
   const trips = [];
   for (const p of list) p.route.forEach((s, i) => {
     if (s.type !== "ex" || !s.start) return;
-    trips.push({ p, step: s, shopKey: s.ref, shop: s.label, sent: s.start, back: s.end, atShop: !s.end && curIdx(p) === i && !p.assemblyDate });
+    trips.push({ p, step: s, shopKey: s.ref, shop: s.label, sent: s.start, back: s.end, atShop: !s.end && curIdx(p) === i && !isDone(p) });
   });
   return trips;
 }
 
 function renderTiles(){
-  const act = parts.filter(p => !p.assemblyDate);
+  const act = parts.filter(p => !isDone(p));
   $("tn-status").textContent = `${act.length} جزء جاري`;
   $("tn-stages").textContent = `${act.filter(p => statusOf(p).code === "in").length} جزء داخل الورشة`;
   $("tn-shops").textContent = `${externalTrips(parts).filter(t => t.atShop).length} جزء عند الورش`;
   $("tn-asm").textContent = `${parts.filter(p => p.assemblyDate).length} جزء مسلّم`;
+  $("tn-cust").textContent = `${parts.filter(p => p.customerDate).length} قطعة غيار مسلّمة`;
   const inStore = parts.filter(p => storeInfo(p));
   $("tn-store").textContent = `${inStore.length} جزء — ${inStore.reduce((a, p) => a + storeQty(p, storeInfo(p)), 0)} قطعة`;
   const sh = parts.filter(p => qtyIssues(p, "short").length).length, ov = parts.filter(p => qtyIssues(p, "over").length).length;
@@ -1724,7 +1740,7 @@ function renderReport(){
   renderTiles();
   if (!currentRep) return;
   const list = repParts(), body = $("repBody");
-  const active = list.filter(p => !p.assemblyDate);
+  const active = list.filter(p => !isDone(p));
 
   if (currentRep === "status") {
     const c = code => active.filter(p => statusOf(p).code === code).length;
@@ -1737,6 +1753,7 @@ function renderReport(){
         <div class="stat"><b>${c("ready")}</b><span>جاهزة للتسليم</span></div>
         <div class="stat"><b>${c("none")}</b><span>بدون مراحل</span></div>
         <div class="stat"><b>${list.filter(p => p.assemblyDate).length}</b><span>في صالة التجميع</span></div>
+        <div class="stat"><b>${list.filter(p => p.customerDate).length}</b><span>اتسلمت للعميل</span></div>
       </div>
       <div class="table-wrap"><table class="rtable">
         <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>العدد</th><th>المكان الحالي</th><th>المراحل</th></tr></thead>
@@ -1815,6 +1832,20 @@ function renderReport(){
       </tr>`; }).join("") || `<tr><td colspan="8" class="empty">${kind === "short" ? "مفيش أجزاء ناقصة 👍" : "مفيش أجزاء زيادة 👍"}</td></tr>`}</tbody></table></div>`;
   }
 
+  else if (currentRep === "cust") {
+    const rows = list.filter(p => p.customerDate).sort((a, b) => b.customerDate.localeCompare(a.customerDate));
+    body.innerHTML = `<div class="count">قطع الغيار اللي خلصت إصلاح/تصنيع في الورشة واتسلمت للعميل: ${rows.length}</div>
+      <div class="table-wrap"><table class="rtable">
+      <thead><tr><th>صورة</th><th>اسم القطعة</th><th>العميل</th><th>الشركة</th><th>التليفون</th><th>الخامة</th><th>العدد المسلّم</th><th>تاريخ التسليم</th><th></th></tr></thead>
+      <tbody>${rows.map(p => { const c = custOfPart(p) || {}; return `<tr>
+        <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
+        <td>👤 ${esc(c.name || "")}</td><td>${esc(c.company || "")}</td><td>${telHTML(c.phone)}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1) : `${p.qty || 1} قطعة`}</td>
+        <td><span class="badge cust">${fmt(p.customerDate)}</span></td>
+        <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 السجل</button><button class="btn small" data-act="unasm" data-id="${p.id}">↩ إرجاع</button></div></td>
+      </tr>`; }).join("") || `<tr><td colspan="9" class="empty">لم يتم تسليم قطع غيار للعملاء بعد</td></tr>`}</tbody></table></div>`;
+  }
+
   else if (currentRep === "asm") {
     const rows = list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate) || byMachine(a.machineNo, b.machineNo));
     body.innerHTML = `<div class="count">عدد الأجزاء المسلمة لصالة التجميع: ${rows.length}</div>
@@ -1833,12 +1864,12 @@ function renderReport(){
 /* ===================== شيتات Excel ===================== */
 const curDone = p => { const st = statusOf(p); return st.step ? (st.step.qty || 0) : ""; };
 function sheetParts(list){
-  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الشركة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","ملاحظات","تاريخ التسجيل"],
-    rows: sortByMachine(list).map(p => { const st = statusOf(p); const c = custOfPart(p) || {}; return [p.name, p.machineNo, c.name || "", c.company || "", p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), st.code === "asm" ? "" : fmt(st.since), fmt(p.assemblyDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
+  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الشركة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","تاريخ التسليم للعميل","ملاحظات","تاريخ التسجيل"],
+    rows: sortByMachine(list).map(p => { const st = statusOf(p); const c = custOfPart(p) || {}; return [p.name, p.machineNo, c.name || "", c.company || "", p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), (st.code === "asm" || st.code === "cust") ? "" : fmt(st.since), fmt(p.assemblyDate), fmt(p.customerDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
 }
 function sheetStatus(list){
   return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
-    rows: sortByMachine(list.filter(p => !p.assemblyDate)).map(p => { const st = statusOf(p); return [p.name, p.machineNo, custLabel(custOfPart(p)), modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
+    rows: sortByMachine(list.filter(p => !isDone(p))).map(p => { const st = statusOf(p); return [p.name, p.machineNo, custLabel(custOfPart(p)), modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
 }
 function sheetStages(list){
   const rows = [];
@@ -1860,6 +1891,10 @@ function sheetAsm(list){
   return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","العميل","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
     rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, custLabel(custOfPart(p)), p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
 }
+function sheetCust(list){
+  return { name: "تسليم للعميل", header: ["اسم القطعة","العميل","الشركة","التليفون","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
+    rows: list.filter(p => p.customerDate).sort((a, b) => b.customerDate.localeCompare(a.customerDate)).map(p => { const c = custOfPart(p) || {}; return [p.name, c.name || "", c.company || "", c.phone || "", p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.customerDate)]; }) };
+}
 function sheetHistory(list){
   const rows = [];
   sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, p.qty || 1, s.start ? (s.qty || 0) : "", fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
@@ -1876,7 +1911,7 @@ function sheetIssues(list, kind){
 }
 $("btnXlsRep").onclick = () => {
   const l = repParts();
-  const m = { status: [sheetStatus(l), "موقف_الأجزاء"], stages: [sheetStages(l), "حسب_المرحلة"], shops: [sheetShops(l), "الورش_الخارجية"], asm: [sheetAsm(l), "صالة_التجميع"],
+  const m = { status: [sheetStatus(l), "موقف_الأجزاء"], stages: [sheetStages(l), "حسب_المرحلة"], shops: [sheetShops(l), "الورش_الخارجية"], asm: [sheetAsm(l), "صالة_التجميع"], cust: [sheetCust(l), "تسليم_للعميل"],
     store: [sheetStore(l), "المخزن_التام"], short: [sheetIssues(l, "short"), "ناقصة_العدد"], over: [sheetIssues(l, "over"), "زيادة_العدد"] }[currentRep];
   saveXlsx([m[0]], m[1]);
 };
@@ -1888,7 +1923,7 @@ function sheetCustomers(){
   return { name: "عملاء قطع الغيار", header: ["اسم العميل","اسم الشركة","رقم التليفون","عدد قطع الغيار"],
     rows: customers.map(c => [c.name, c.company || "", c.phone || "", parts.filter(p => custOfPart(p) === c).length]) };
 }
-$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetStore(parts), sheetAsm(parts), sheetIssues(parts, "short"), sheetIssues(parts, "over"), sheetHistory(parts), sheetParts(parts), sheetMachines(), sheetCustomers()], "تقارير_الورشة");
+$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetStore(parts), sheetAsm(parts), sheetCust(parts), sheetIssues(parts, "short"), sheetIssues(parts, "over"), sheetHistory(parts), sheetParts(parts), sheetMachines(), sheetCustomers()], "تقارير_الورشة");
 $("xParts").onclick = () => saveXlsx([sheetParts(parts)], "سجل_الأجزاء");
 $("xHist").onclick = () => saveXlsx([sheetHistory(parts)], "سجل_المراحل");
 $("xMach").onclick = () => saveXlsx([sheetMachines()], "الماكينات");
@@ -1949,7 +1984,7 @@ $("importFile").onchange = async e => {
   for (const r of data.parts) {
     const cur = existing.get(r.id);
     if (cur && cur.updatedAt >= r.updatedAt) { skipped++; continue; }
-    await putPart({ route: [], assemblyDate: null, ...r, photo: r.photo ? dataURLToBlob(r.photo) : null });
+    await putPart({ route: [], assemblyDate: null, customerDate: null, ...r, photo: r.photo ? dataURLToBlob(r.photo) : null });
     cur ? updated++ : added++;
   }
   let listMsg = "";
@@ -1980,7 +2015,7 @@ $("importFile").onchange = async e => {
 
 /* ===================== تحميل وتشغيل ===================== */
 async function reload(){
-  parts = (await getAllParts()).map(p => ({ route: [], assemblyDate: null, ...p }));
+  parts = (await getAllParts()).map(p => ({ route: [], assemblyDate: null, customerDate: null, ...p }));
   parts.sort((a, b) => b.createdAt - a.createdAt);
   cleanUrlCache();
   fillMachineFilters();
