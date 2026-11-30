@@ -76,7 +76,14 @@
   label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
   input,select,textarea{font:inherit;color:var(--ink);padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;width:100%}
   input:focus,select:focus,textarea:focus{outline:2px solid #9bb8dd;border-color:var(--pri2)}
-  #fMachine,#fMaterial{direction:ltr;text-align:left}
+  #fMaterial{direction:ltr;text-align:left}
+  .link-wrap{position:relative}
+  .link-list{position:absolute;top:100%;right:0;left:0;z-index:15;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:300px;overflow-y:auto;margin-top:2px}
+  .link-item{padding:9px 10px;cursor:pointer;border-bottom:1px solid #f0f2f5;font-size:13px;color:var(--ink)}
+  .link-item:hover,.link-item.hl{background:#eef4fc}
+  .link-item small{color:var(--muted);display:block;margin-top:2px}
+  .link-head{padding:5px 10px;font-size:11px;color:var(--muted);background:#f6f8fb}
+  .pick-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%}
   .model-box{background:#f6f8fb;border:1px dashed var(--line);border-radius:8px;padding:10px;font-size:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;min-height:44px}
   .model-box .lbl{color:var(--muted);font-size:12px}
   .model-box b{direction:ltr;display:inline-block;color:var(--pri)}
@@ -206,6 +213,8 @@
     .rtable td.c-machine::before{content:"ماكينة: ";color:var(--muted);font-size:12px}
     .rtable td.c-notes{font-size:12px;color:var(--muted)}
     .rtable td.c-mat::before{content:"الخامة: ";color:var(--muted);font-size:12px}
+    .rtable td.c-cust::before{content:"👤 ";font-size:12px}
+    .rtable td.c-cust:empty{display:none}
     .rtable td.c-mat:empty{display:none}
     .rtable td.c-qty{font-size:13px}
     .rtable td.c-notes:empty{display:none}
@@ -275,12 +284,29 @@
         <input type="file" id="machFile" accept=".xlsx,.csv" hidden>
         <button class="btn ghost" id="btnMachTpl">📄 نموذج Excel</button>
       </div>
-      <div class="muted">ملف Excel فيه 3 أعمدة: رقم الماكينة — شكل الماكينة — نظام التعبئة (بنفس أسماء القوائم). حذف ماكينة محتاج باسورد الأدمن.</div>
+      <div class="muted">ملف Excel فيه أعمدة: رقم الماكينة — شكل الماكينة — نظام التعبئة (بنفس أسماء القوائم) — العميل (اختياري). حذف ماكينة محتاج باسورد الأدمن.</div>
       <div class="toolbar" style="margin-top:10px"><input id="machSearch" placeholder="🔍 بحث في الماكينات..."></div>
       <div id="machCount" class="count"></div>
       <div class="table-wrap"><table class="mach-table">
-        <thead><tr><th>رقم الماكينة</th><th>شكل الماكينة</th><th>نظام التعبئة</th><th>عدد الأجزاء</th><th></th></tr></thead>
+        <thead><tr><th>رقم الماكينة</th><th>شكل الماكينة</th><th>نظام التعبئة</th><th>العميل</th><th>عدد الأجزاء</th><th></th></tr></thead>
         <tbody id="machBody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>👥 العملاء</h2>
+      <div class="btn-grid">
+        <button class="btn primary" id="btnNewCust">➕ إضافة عميل جديد</button>
+        <button class="btn" id="btnImpCust">📥 استيراد من ملف Excel</button>
+        <input type="file" id="custFile" accept=".xlsx,.csv" hidden>
+        <button class="btn ghost" id="btnCustTpl">📄 نموذج Excel</button>
+      </div>
+      <div class="muted">ملف Excel فيه 3 أعمدة: اسم العميل — اسم الشركة — رقم التليفون. حذف عميل محتاج باسورد الأدمن.</div>
+      <div class="toolbar" style="margin-top:10px"><input id="custSearch" placeholder="🔍 بحث بالاسم أو الشركة أو التليفون..."></div>
+      <div id="custCount" class="count"></div>
+      <div class="table-wrap"><table class="mach-table">
+        <thead><tr><th>اسم العميل</th><th>الشركة</th><th>التليفون</th><th>الماكينات</th><th>عدد الأجزاء</th><th></th></tr></thead>
+        <tbody id="custBody"></tbody>
       </table></div>
     </div>
   </section>
@@ -297,9 +323,9 @@
         <label>اسم الجزء *
           <input id="fName" required>
         </label>
-        <label>رقم الماكينة *
-          <input id="fMachine" list="machineList" required>
-          <datalist id="machineList"></datalist>
+        <label class="link-wrap">ربط بـ ماكينة / عميل / شركة *
+          <input id="fMachine" required placeholder="اكتب رقم الماكينة أو اسم العميل أو الشركة..." autocomplete="off">
+          <div id="linkList" class="link-list" hidden></div>
         </label>
         <label>الخامة *
           <select id="fMaterial" required></select>
@@ -348,7 +374,7 @@
       <div id="count" class="count"></div>
       <div class="table-wrap">
         <table id="partsTable" class="rtable">
-          <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>الموديل</th><th>الخامة</th><th>العدد</th><th>الموقع الحالي</th><th>ملاحظات</th><th></th></tr></thead>
+          <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>العميل</th><th>الموديل</th><th>الخامة</th><th>العدد</th><th>الموقع الحالي</th><th>ملاحظات</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -416,6 +442,7 @@
         <button class="btn" id="xParts">📦 سجل الأجزاء</button>
         <button class="btn" id="xHist">🛠 سجل المراحل</button>
         <button class="btn" id="xMach">🏷 الماكينات والموديلات</button>
+        <button class="btn" id="xCust">👥 العملاء</button>
       </div>
     </div>
 
@@ -542,7 +569,7 @@ const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeName = s => String(s || "part").replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60);
-const modelOf = x => `${x.shape} / ${x.filling}`;
+const modelOf = x => x.shape ? `${x.shape} / ${x.filling}` : "—";
 const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const fmt = s => s ? s.split("-").reverse().join("/") : "";
@@ -659,6 +686,9 @@ const listsData = () => ({ stages, shops, materials: materialsList, shapes: shap
 let listsUpdatedAt = 0;
 let machines = [];             // [{no, shape, filling}]
 let machinesUpdatedAt = 0;
+let customers = [];            // [{id, name, company, phone}]
+let customersUpdatedAt = 0;
+let linkCustId = null;         // عميل متربط بالجزء من غير ماكينة
 let editingId = null;
 let formPhoto = null;
 let viewerBlob = null, viewerName = "";
@@ -809,20 +839,81 @@ refreshModelSelects();
 
 function setSel(sel, v){ if (v && ![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v)); sel.value = v || ""; }
 const findMachine = no => machines.find(x => x.no.toLowerCase() === String(no || "").trim().toLowerCase());
-/* الموديل بيظهر كتابة بس حسب رقم الماكينة */
-function updateModelBox(){
-  const no = $("fMachine").value.trim(), box = $("modelBox"), m = findMachine(no);
-  box.classList.remove("warn");
-  if (!no) { box.innerHTML = `<span class="muted">اكتب رقم الماكينة وهيظهر الموديل هنا تلقائياً</span>`; return; }
-  if (m) { box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(m.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(m.filling)}</b></span>`; return; }
-  const old = editingId && findPart(editingId);
-  if (old && old.machineNo === no) { box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(old.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(old.filling)}</b></span>`; return; }
-  box.classList.add("warn");
-  box.innerHTML = `<span>⚠ الماكينة <b>${esc(no)}</b> مش متسجلة</span><button type="button" class="btn small" id="quickMach">➕ سجّل الماكينة دي</button>`;
-  $("quickMach").onclick = () => openMachineForm(null, no);
+/* ===== العملاء: أدوات ===== */
+const custById = id => customers.find(c => c.id === id);
+const custLabel = c => c ? c.name + (c.company ? " — " + c.company : "") : "";
+const custOfMachine = m => m && m.customerId ? custById(m.customerId) : null;
+/* عميل الجزء: من الماكينة لو متربط بماكينة، أو العميل المتربط مباشرة */
+function custOfPart(p){ const m = p.machineNo && findMachine(p.machineNo); return custOfMachine(m) || (p.customerId ? custById(p.customerId) : null); }
+const custMachines = c => machines.filter(m => m.customerId === c.id);
+const telHTML = ph => ph ? `<a href="tel:${esc(ph)}" dir="ltr">${esc(ph)}</a>` : "";
+
+/* ربط الجزء: رقم ماكينة أو عميل أو شركة */
+function resolveLink(){
+  const txt = $("fMachine").value.trim();
+  const m = findMachine(txt);
+  if (m) return { m, c: custOfMachine(m) };
+  const c = linkCustId && custById(linkCustId);
+  if (c && txt === custLabel(c)) return { c };
+  return null;
 }
-$("fMachine").addEventListener("input", updateModelBox);
-$("fMachine").addEventListener("change", updateModelBox);
+function updateModelBox(){
+  const txt = $("fMachine").value.trim(), box = $("modelBox"), r = resolveLink();
+  box.classList.remove("warn");
+  const custHTML = c => c ? `<span><span class="lbl">العميل:</span> 👤 ${esc(c.name)}${c.company ? ` — 🏢 ${esc(c.company)}` : ""}${c.phone ? ` — 📞 ${telHTML(c.phone)}` : ""}</span>` : "";
+  if (!txt) { box.innerHTML = `<span class="muted">اكتب رقم الماكينة أو اسم العميل أو الشركة واختار من القائمة</span>`; return; }
+  if (r && r.m) {
+    box.innerHTML = `<span><span class="lbl">ماكينة:</span> <b>${esc(r.m.no)}</b></span><span><span class="lbl">شكل الماكينة:</span> <b>${esc(r.m.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(r.m.filling)}</b></span>${custHTML(r.c)}`;
+    return;
+  }
+  if (r && r.c) {
+    const ms = custMachines(r.c);
+    box.innerHTML = `${custHTML(r.c)}<div class="pick-row">${ms.length
+      ? `<span class="lbl">اختار ماكينة العميل (اختياري):</span>${ms.map(m => `<button type="button" class="btn small" data-pickm="${esc(m.no)}">🏷 ${esc(m.no)} <span class="muted" dir="ltr">${esc(m.shape)}</span></button>`).join("")}`
+      : ""}<span class="muted">${ms.length ? "أو سيبه متربط بالعميل بس" : "الجزء هيتربط بالعميل من غير رقم ماكينة"}</span></div>`;
+    box.querySelectorAll("[data-pickm]").forEach(b => b.onclick = () => { $("fMachine").value = b.dataset.pickm; linkCustId = null; updateModelBox(); });
+    return;
+  }
+  const old = editingId && findPart(editingId);
+  if (old && old.machineNo && old.machineNo === txt) { box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(old.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(old.filling)}</b></span>`; return; }
+  box.classList.add("warn");
+  box.innerHTML = `<span>⚠ "<b>${esc(txt)}</b>" مش متسجل — اختار من القائمة أو سجّله:</span>
+    <button type="button" class="btn small" id="quickMach">➕ ماكينة بالرقم ده</button>
+    <button type="button" class="btn small" id="quickCust">➕ عميل بالاسم ده</button>`;
+  $("quickMach").onclick = () => openMachineForm(null, txt);
+  $("quickCust").onclick = () => openCustomerForm(null, txt, c => { linkCustId = c.id; $("fMachine").value = custLabel(c); updateModelBox(); });
+}
+/* قائمة الاقتراحات */
+let linkHL = -1;
+function renderLinkList(){
+  const q = norm($("fMachine").value), box = $("linkList");
+  if (!q) { box.hidden = true; return; }
+  const ms = machines.filter(m => { const c = custOfMachine(m); return norm([m.no, m.shape, m.filling, c && c.name, c && c.company, c && c.phone].join(" ")).includes(q); }).slice(0, 8);
+  const cs = customers.filter(c => norm([c.name, c.company, c.phone].join(" ")).includes(q)).slice(0, 6);
+  if (!ms.length && !cs.length) { box.hidden = true; return; }
+  box.innerHTML = (ms.length ? `<div class="link-head">🏷 ماكينات</div>` + ms.map(m => { const c = custOfMachine(m); return `<div class="link-item" data-lm="${esc(m.no)}"><b dir="ltr">${esc(m.no)}</b> — <span dir="ltr">${esc(m.shape)} / ${esc(m.filling)}</span>${c ? `<small>👤 ${esc(custLabel(c))}</small>` : ""}</div>`; }).join("") : "")
+    + (cs.length ? `<div class="link-head">👥 عملاء</div>` + cs.map(c => `<div class="link-item" data-lc="${c.id}">👤 <b>${esc(c.name)}</b>${c.company ? ` — 🏢 ${esc(c.company)}` : ""}<small>${c.phone ? "📞 " + esc(c.phone) + " — " : ""}${custMachines(c).length} ماكينة</small></div>`).join("") : "");
+  box.hidden = false; linkHL = -1;
+}
+function pickLink(el){
+  if (el.dataset.lm) { $("fMachine").value = el.dataset.lm; linkCustId = null; }
+  else { const c = custById(el.dataset.lc); linkCustId = c.id; $("fMachine").value = custLabel(c); }
+  $("linkList").hidden = true; updateModelBox();
+}
+$("fMachine").addEventListener("input", () => { renderLinkList(); updateModelBox(); });
+$("fMachine").addEventListener("focus", renderLinkList);
+$("fMachine").addEventListener("blur", () => setTimeout(() => { $("linkList").hidden = true; }, 200));
+$("fMachine").addEventListener("keydown", e => {
+  const items = [...$("linkList").querySelectorAll(".link-item")];
+  if ($("linkList").hidden || !items.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    linkHL = (linkHL + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((x, i) => x.classList.toggle("hl", i === linkHL));
+  } else if (e.key === "Enter" && linkHL >= 0) { e.preventDefault(); pickLink(items[linkHL]); }
+  else if (e.key === "Escape") $("linkList").hidden = true;
+});
+$("linkList").addEventListener("mousedown", e => { const it = e.target.closest(".link-item"); if (it) { e.preventDefault(); pickLink(it); } });
 
 let previewURL = null;
 function showFormPhoto(){
@@ -853,7 +944,7 @@ $("autoSave").onchange = () => localStorage.setItem("autoSavePhoto", $("autoSave
 function resetForm(){
   $("partForm").reset();
   $("autoSave").checked = localStorage.getItem("autoSavePhoto") === "1";
-  editingId = null; formPhoto = null; showFormPhoto(); updateModelBox();
+  editingId = null; formPhoto = null; linkCustId = null; $("linkList").hidden = true; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تسجيل جزء جديد";
   $("btnSave").textContent = "💾 حفظ"; $("btnCancel").hidden = true;
 }
@@ -863,16 +954,17 @@ $("partForm").onsubmit = async e => {
   e.preventDefault();
   const now = Date.now();
   const old = editingId ? findPart(editingId) : null;
-  const machineNo = $("fMachine").value.trim();
-  const m = findMachine(machineNo) || (old && old.machineNo === machineNo ? old : null);
-  if (!m) { toast("رقم الماكينة مش متسجل — سجّله الأول في صفحة الماكينات"); updateModelBox(); return; }
+  const txt = $("fMachine").value.trim();
+  const r = resolveLink() || (old && old.machineNo && old.machineNo === txt ? { m: { no: old.machineNo, shape: old.shape, filling: old.filling } } : null);
+  if (!r) { toast("اختار ماكينة أو عميل متسجل — أو سجّله الأول"); updateModelBox(); return; }
   const qty = Math.max(1, parseInt($("fQty").value, 10) || 0);
   const rec = {
     id: editingId || uid(),
     name: $("fName").value.trim(),
-    machineNo: m.no || machineNo,
-    shape: m.shape,
-    filling: m.filling,
+    machineNo: r.m ? r.m.no : "",
+    shape: r.m ? r.m.shape : "",
+    filling: r.m ? r.m.filling : "",
+    customerId: r.m ? (r.m.customerId || null) : r.c.id,
     material: $("fMaterial").value,
     qty,
     notes: $("fNotes").value.trim(),
@@ -882,12 +974,12 @@ $("partForm").onsubmit = async e => {
     createdAt: old ? old.createdAt : now,
     updatedAt: now
   };
-  if (!rec.name || !rec.machineNo || !rec.material) { toast("كمّل البيانات المطلوبة *"); return; }
+  if (!rec.name || !rec.material) { toast("كمّل البيانات المطلوبة *"); return; }
   await putPart(rec);
   toast(editingId ? "تم تعديل الجزء ✔" : "تم حفظ الجزء ✔ — حدد مراحله من زرار 🛠");
-  const keep = !editingId ? rec.machineNo : null;
+  const keep = !editingId ? { txt, cust: linkCustId } : null;
   resetForm();
-  if (keep) { $("fMachine").value = keep; updateModelBox(); }
+  if (keep) { $("fMachine").value = keep.txt; linkCustId = keep.cust; updateModelBox(); }
   await reload();
   $("fName").focus();
 };
@@ -895,7 +987,9 @@ $("partForm").onsubmit = async e => {
 function startEdit(id){
   const x = findPart(id); if (!x) return;
   editingId = id;
-  $("fName").value = x.name; $("fMachine").value = x.machineNo;
+  $("fName").value = x.name;
+  if (x.machineNo) { $("fMachine").value = x.machineNo; linkCustId = null; }
+  else { const c = custById(x.customerId); linkCustId = c ? c.id : null; $("fMachine").value = c ? custLabel(c) : ""; }
   setSel($("fMaterial"), x.material || ""); $("fQty").value = x.qty || 1; $("fNotes").value = x.notes || "";
   formPhoto = x.photo || null; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تعديل جزء: " + x.name;
@@ -904,7 +998,7 @@ function startEdit(id){
 }
 async function removePart(id){
   const x = findPart(id); if (!x) return;
-  if (!confirm(`حذف الجزء "${x.name}" (ماكينة ${x.machineNo}) نهائياً بكل مراحله؟`)) return;
+  if (!confirm(`حذف الجزء "${x.name}" (${x.machineNo ? "ماكينة " + x.machineNo : custLabel(custOfPart(x))}) نهائياً بكل مراحله؟`)) return;
   await deletePartDB(id);
   if (editingId === id) resetForm();
   toast("تم الحذف"); reload();
@@ -912,19 +1006,14 @@ async function removePart(id){
 
 /* ===================== التاب الأول: الجدول ===================== */
 function fillMachineFilters(){
-  const used = [...new Set(parts.map(x => x.machineNo))].sort(byMachine);
-  const all = [...new Set([...used, ...machines.map(m => m.no)])].sort(byMachine);
-  $("machineList").innerHTML = all.map(m => {
-    const r = machines.find(x => x.no === m);
-    return `<option value="${esc(m)}">${r ? esc(r.shape + " / " + r.filling) : ""}</option>`;
-  }).join("");
+  const used = [...new Set(parts.map(x => x.machineNo).filter(Boolean))].sort(byMachine);
   for (const id of ["filterMachine", "flowMachine", "repMachine"]) {
     const s = $(id), cur = s.value;
     s.innerHTML = `<option value="">كل الماكينات</option>` + used.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
     s.value = used.includes(cur) ? cur : "";
   }
 }
-const matchQ = (p, q) => !q || [p.name, p.machineNo, p.shape, p.filling, p.material, p.notes, statusOf(p).text].join(" ").toLowerCase().includes(q);
+const matchQ = (p, q) => !q || [p.name, p.machineNo, p.shape, p.filling, p.material, p.notes, statusOf(p).text, (c => c ? [c.name, c.company, c.phone].join(" ") : "")(custOfPart(p))].join(" ").toLowerCase().includes(q);
 
 function partsFiltered(){
   const q = $("search").value.trim().toLowerCase();
@@ -937,11 +1026,12 @@ function renderParts(){
   const rows = partsFiltered();
   $("count").textContent = `عدد الأجزاء: ${rows.length}`;
   const tb = document.querySelector("#partsTable tbody");
-  if (!rows.length) { tb.innerHTML = `<tr><td colspan="9" class="empty">${parts.length ? "لا توجد نتائج" : "لم يتم تسجيل أي جزء بعد"}</td></tr>`; return; }
+  if (!rows.length) { tb.innerHTML = `<tr><td colspan="10" class="empty">${parts.length ? "لا توجد نتائج" : "لم يتم تسجيل أي جزء بعد"}</td></tr>`; return; }
   tb.innerHTML = rows.map(x => `<tr>
       <td class="c-photo">${thumbHTML(x)}</td>
       <td class="c-name">${esc(x.name)}</td>
-      <td class="c-machine ltr">${esc(x.machineNo)}</td>
+      <td class="c-machine ltr">${esc(x.machineNo || "—")}</td>
+      <td class="c-cust">${esc(custLabel(custOfPart(x)))}</td>
       <td class="c-model ltr model"><b>${esc(x.shape)}</b> / ${esc(x.filling)}</td>
       <td class="c-mat ltr">${esc(x.material || "")}</td>
       <td class="c-qty">${x.qty || 1} قطعة</td>
@@ -981,7 +1071,7 @@ function renderFlow(){
     return `<div class="pcard">
       <div class="ph">${thumbHTML(p)}</div>
       <div class="t">${esc(p.name)}</div>
-      <div class="sub">#${esc(p.machineNo)} · ${esc(modelOf(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} قطعة</div>
+      <div class="sub">${p.machineNo ? "#" + esc(p.machineNo) + " · " + esc(modelOf(p)) : ""}${(c => c ? (p.machineNo ? " · " : "") + "👤 " + esc(custLabel(c)) : "")(custOfPart(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} قطعة</div>
       <div>${badgeHTML(p)}${curQtyHTML(p)}${tot ? `<div class="prog"><i style="width:${Math.round(done / tot * 100)}%"></i></div><span class="muted">${done} من ${tot} مراحل</span>` : ""}</div>
       <div class="acts">${acts}</div>
     </div>`;
@@ -1132,7 +1222,7 @@ function renderRoute(){
   openModal(`
     <h3>🛠 مسار تصنيع: ${esc(p.name)}</h3>
     <div class="muted ltr" style="text-align:right">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>
-    <div class="muted">الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1}</b></div>
+    <div class="muted">${(c => c ? `👤 ${esc(custLabel(c))}${c.phone ? " — 📞 " + telHTML(c.phone) : ""}<br>` : "")(custOfPart(p))}الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1}</b></div>
     <p>${badgeHTML(p)}</p>
     <div>${steps || `<div class="empty">اختار المراحل اللي الجزء محتاجها بالترتيب من القائمة تحت</div>`}</div>
     ${p.assemblyDate ? "" : `<div class="route-add"><select id="routeAdd">${routeOptions()}</select></div>`}
@@ -1307,14 +1397,14 @@ async function saveMachines(){
 }
 function renderMachines(){
   const q = $("machSearch").value.trim().toLowerCase();
-  const rows = machines.filter(m => !q || [m.no, m.shape, m.filling].join(" ").toLowerCase().includes(q));
+  const rows = machines.filter(m => !q || [m.no, m.shape, m.filling, custLabel(custOfMachine(m))].join(" ").toLowerCase().includes(q));
   $("machCount").textContent = `عدد الماكينات: ${rows.length}`;
   $("machBody").innerHTML = rows.map(m => {
     const n = parts.filter(p => p.machineNo === m.no).length;
     const bad = !shapesList.includes(m.shape) || !fillingsList.includes(m.filling);
-    return `<tr><td class="ltr"><b>${esc(m.no)}</b></td><td class="ltr">${esc(m.shape)}</td><td class="ltr">${esc(m.filling)}${bad ? ' <span class="late" title="مش موجود في القوائم">⚠</span>' : ""}</td><td>${n}</td>
+    return `<tr><td class="ltr"><b>${esc(m.no)}</b></td><td class="ltr">${esc(m.shape)}</td><td class="ltr">${esc(m.filling)}${bad ? ' <span class="late" title="مش موجود في القوائم">⚠</span>' : ""}</td><td>${esc(custLabel(custOfMachine(m)))}</td><td>${n}</td>
       <td><div class="row-actions"><button class="btn icon" data-mact="edit" data-no="${esc(m.no)}">✏</button><button class="btn icon danger" data-mact="del" data-no="${esc(m.no)}">🗑</button></div></td></tr>`;
-  }).join("") || `<tr><td colspan="5" class="empty">لا توجد ماكينات مسجلة — استوردها من Excel أو أضفها يدوي</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="empty">لا توجد ماكينات مسجلة — استوردها من Excel أو أضفها يدوي</td></tr>`;
 }
 $("machSearch").oninput = renderMachines;
 $("machBody").addEventListener("click", async e => {
@@ -1334,16 +1424,17 @@ function openMachineForm(m, presetNo){
     <label>رقم الماكينة <input id="mfNo" dir="ltr" value="${esc(m ? m.no : presetNo || "")}" ${m ? "readonly" : ""}></label>
     <label style="margin-top:8px">شكل الماكينة <select id="mfShape" dir="ltr">${opts(shapesList, m && m.shape, "— اختر —")}</select></label>
     <label style="margin-top:8px">نظام التعبئة <select id="mfFill" dir="ltr">${opts(fillingsList, m && m.filling, "— اختر —")}</select></label>
+    <label style="margin-top:8px">العميل (اختياري) <select id="mfCust"><option value="">— بدون عميل —</option>${customers.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}" ${m && m.customerId === c.id ? "selected" : ""}>${esc(custLabel(c))}</option>`).join("")}</select></label>
     <div class="modal-actions"><button class="btn primary" id="mfOk">💾 حفظ</button>${m ? "" : `<button class="btn" id="mfMore">💾 حفظ وإضافة غيرها</button>`}<button class="btn" id="mfCancel">إلغاء</button></div>`;
   $("modal2").hidden = false;
   setTimeout(() => (m ? $("mfShape") : $("mfNo")).focus(), 50);
   const save = async more => {
-    const no = $("mfNo").value.trim(), shape = $("mfShape").value, filling = $("mfFill").value;
+    const no = $("mfNo").value.trim(), shape = $("mfShape").value, filling = $("mfFill").value, customerId = $("mfCust").value || null;
     if (!no || !shape || !filling) { toast("اكتب رقم الماكينة واختار الشكل ونظام التعبئة"); return; }
     const ex = m || findMachine(no);
     if (ex && !m && !confirm(`الماكينة ${ex.no} متسجلة قبل كده (${ex.shape} / ${ex.filling}). تعدّل موديلها؟`)) return;
-    if (ex) { ex.shape = shape; ex.filling = filling; } else machines.push({ no, shape, filling });
-    await saveMachines();
+    if (ex) { ex.shape = shape; ex.filling = filling; ex.customerId = customerId; } else machines.push({ no, shape, filling, customerId });
+    await saveMachines(); renderCustomers();
     toast(ex ? "تم تعديل الماكينة ✔" : "تمت إضافة الماكينة ✔");
     if (more) { $("mfNo").value = ""; $("mfNo").focus(); }
     else $("modal2").hidden = true;
@@ -1365,7 +1456,7 @@ async function syncPartsModels(changed){
   return diff.length;
 }
 $("btnMachTpl").onclick = () => saveXlsx([
-  { name: "الماكينات", header: ["رقم الماكينة", "شكل الماكينة", "نظام التعبئة"], rows: machines.length ? machines.map(m => [m.no, m.shape, m.filling]) : [["101", shapesList[0] || "", fillingsList[0] || ""]] },
+  { name: "الماكينات", header: ["رقم الماكينة", "شكل الماكينة", "نظام التعبئة", "العميل"], rows: machines.length ? machines.map(m => [m.no, m.shape, m.filling, (custOfMachine(m) || {}).name || ""]) : [["101", shapesList[0] || "", fillingsList[0] || "", ""]] },
   { name: "أشكال الماكينات", header: ["شكل الماكينة (اكتبه بنفس الشكل)"], rows: shapesList.map(x => [x]) },
   { name: "أنظمة التعبئة", header: ["نظام التعبئة (اكتبه بنفس الشكل)"], rows: fillingsList.map(x => [x]) }
 ], "نموذج_الماكينات");
@@ -1452,12 +1543,19 @@ $("machFile").onchange = async e => {
   let rows;
   try { rows = await readTable(file); } catch (err) { toast("خطأ في قراءة الملف: " + err.message); return; }
   // تحديد صف العناوين والأعمدة
-  let hi = -1, cNo = 0, cSh = 1, cFi = 2;
+  let hi = -1, cNo = 0, cSh = 1, cFi = 2, cCu = 3;
   for (let i = 0; i < Math.min(6, rows.length); i++) {
     const r = rows[i].map(norm);
     const a = r.findIndex(x => /رقم|machine|^no|serial|سيريال/.test(x)), b = r.findIndex(x => /شكل|shape/.test(x)), c = r.findIndex(x => /تعبئ|تعبي|filling/.test(x));
-    if (a >= 0 && b >= 0 && c >= 0) { hi = i; cNo = a; cSh = b; cFi = c; break; }
+    if (a >= 0 && b >= 0 && c >= 0) { hi = i; cNo = a; cSh = b; cFi = c; cCu = r.findIndex(x => /عميل|customer|client/.test(x)); break; }
   }
+  let newCust = 0;
+  const custFor = v => {           // العميل بالاسم أو الشركة — ولو مش موجود يتسجل
+    const t = norm(v); if (!t) return undefined;
+    let c = customers.find(c => norm(c.name) === t || norm(c.company) === t || norm(custLabel(c)) === t);
+    if (!c) { c = { id: uid(), name: String(v).trim(), company: "", phone: "" }; customers.push(c); newCust++; }
+    return c.id;
+  };
   if (hi < 0 && rows.length && !matchList(rows[0][cSh], shapesList)) hi = 0;
   let added = 0, updated = 0, same = 0; const errors = [], changed = [];
   rows.slice(hi + 1).forEach((r, k) => {
@@ -1465,18 +1563,118 @@ $("machFile").onchange = async e => {
     const shape = matchList(r[cSh], shapesList), filling = matchList(r[cFi], fillingsList);
     if (!shape || !filling) { errors.push({ row: hi + 2 + k, no, shape: r[cSh] || "", filling: r[cFi] || "", bad: !shape ? "الشكل" : "نظام التعبئة" }); return; }
     const ex = machines.find(x => x.no.toLowerCase() === no.toLowerCase());
-    if (!ex) { const m = { no, shape, filling }; machines.push(m); changed.push(m); added++; }
-    else if (ex.shape !== shape || ex.filling !== filling) { ex.shape = shape; ex.filling = filling; changed.push(ex); updated++; }
+    const cid = cCu >= 0 ? custFor(r[cCu]) : undefined;
+    if (!ex) { const m = { no, shape, filling, customerId: cid || null }; machines.push(m); changed.push(m); added++; }
+    else if (ex.shape !== shape || ex.filling !== filling || (cid && ex.customerId !== cid)) { ex.shape = shape; ex.filling = filling; if (cid) ex.customerId = cid; changed.push(ex); updated++; }
     else same++;
   });
+  if (newCust) await saveCustomers();
   if (added || updated) await saveMachines();
   $("modal2Box").innerHTML = `<h3>📥 نتيجة الاستيراد</h3>
-    <p>✅ ماكينات جديدة: <b>${added}</b><br>✏ اتعدل موديلها: <b>${updated}</b><br>➖ بدون تغيير: <b>${same}</b><br>❌ صفوف فيها مشكلة: <b>${errors.length}</b></p>
+    <p>✅ ماكينات جديدة: <b>${added}</b><br>✏ اتعدلت: <b>${updated}</b>${newCust ? `<br>👥 عملاء جداد اتسجلوا: <b>${newCust}</b>` : ""}<br>➖ بدون تغيير: <b>${same}</b><br>❌ صفوف فيها مشكلة: <b>${errors.length}</b></p>
     ${errors.length ? `<div class="err-list">${errors.slice(0, 100).map(x => `صف ${x.row}: ماكينة <b dir="ltr">${esc(x.no)}</b> — ${x.bad} مش موجود في القوائم (<span dir="ltr">${esc(x.bad === "الشكل" ? x.shape : x.filling)}</span>)`).join("<br>")}</div>
       <p class="muted">صحّح الاسم في الملف بنفس كتابة القائمة، أو أضفه للقائمة الأول، وبعدين استورد تاني.</p>` : ""}
     <div class="modal-actions"><button class="btn primary" id="impOk">تمام</button></div>`;
   $("modal2").hidden = false;
   $("impOk").onclick = async () => { $("modal2").hidden = true; if (changed.length) { const n = await syncPartsModels(changed); if (n) toast(`تم تحديث موديل ${n} جزء ✔`); } };
+};
+
+/* ===================== العملاء ===================== */
+async function saveCustomers(){
+  customersUpdatedAt = Date.now();
+  customers.sort((a, b) => a.name.localeCompare(b.name));
+  await putMeta("customers", { items: customers, updatedAt: customersUpdatedAt });
+  renderCustomers(); renderMachines();
+}
+function renderCustomers(){
+  const q = norm($("custSearch").value);
+  const rows = customers.filter(c => !q || norm([c.name, c.company, c.phone].join(" ")).includes(q));
+  $("custCount").textContent = `عدد العملاء: ${rows.length}`;
+  $("custBody").innerHTML = rows.map(c => {
+    const ms = custMachines(c), n = parts.filter(p => custOfPart(p) === c).length;
+    return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.company || "")}</td><td>${telHTML(c.phone)}</td>
+      <td class="ltr">${ms.map(m => esc(m.no)).join("، ") || "—"}</td><td>${n}</td>
+      <td><div class="row-actions"><button class="btn icon" data-cact="edit" data-id="${c.id}">✏</button><button class="btn icon danger" data-cact="del" data-id="${c.id}">🗑</button></div></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="empty">لا يوجد عملاء مسجلين — أضفهم يدوي أو استوردهم من Excel</td></tr>`;
+}
+$("custSearch").oninput = renderCustomers;
+$("custBody").addEventListener("click", async e => {
+  const t = e.target.closest("[data-cact]"); if (!t) return;
+  const c = custById(t.dataset.id); if (!c) return;
+  if (t.dataset.cact === "edit") { openCustomerForm(c); return; }
+  if (!await requireAdmin()) return;
+  const ms = custMachines(c);
+  if (!confirm(`حذف العميل "${custLabel(c)}"؟` + (ms.length ? `\n(${ms.length} ماكينة هتفضل متسجلة من غير عميل)` : ""))) return;
+  ms.forEach(m => m.customerId = null);
+  customers = customers.filter(x => x !== c);
+  if (ms.length) await saveMachines();
+  await saveCustomers(); toast("تم الحذف");
+});
+/* تصحيح رقم التليفون اللي Excel بيشيل منه الصفر */
+function fixPhone(v){
+  let t = String(v ?? "").trim();
+  if (/^\d+\.0+$/.test(t)) t = t.replace(/\.0+$/, "");
+  if (/^1\d{9}$/.test(t)) t = "0" + t;
+  return t;
+}
+function openCustomerForm(c, presetName, onSaved){
+  $("modal2Box").innerHTML = `<h3>${c ? "✏ تعديل عميل" : "➕ إضافة عميل جديد"}</h3>
+    <label>اسم العميل * <input id="cfName" value="${esc(c ? c.name : presetName || "")}"></label>
+    <label style="margin-top:8px">اسم الشركة <input id="cfCompany" value="${esc(c ? c.company || "" : "")}"></label>
+    <label style="margin-top:8px">رقم التليفون <input id="cfPhone" type="tel" dir="ltr" inputmode="tel" value="${esc(c ? c.phone || "" : "")}"></label>
+    <div class="modal-actions"><button class="btn primary" id="cfOk">💾 حفظ</button>${c || onSaved ? "" : `<button class="btn" id="cfMore">💾 حفظ وإضافة غيره</button>`}<button class="btn" id="cfCancel">إلغاء</button></div>`;
+  $("modal2").hidden = false;
+  setTimeout(() => $("cfName").focus(), 50);
+  const save = async more => {
+    const name = $("cfName").value.trim(), company = $("cfCompany").value.trim(), phone = fixPhone($("cfPhone").value);
+    if (!name) { toast("اكتب اسم العميل"); return; }
+    let target = c;
+    if (!c) {
+      const dup = customers.find(x => norm(x.name) === norm(name) && norm(x.company) === norm(company));
+      if (dup) { if (!confirm(`العميل "${custLabel(dup)}" متسجل قبل كده. تحدّث بياناته؟`)) return; target = dup; }
+    }
+    if (target) Object.assign(target, { name, company, phone });
+    else { target = { id: uid(), name, company, phone }; customers.push(target); }
+    await saveCustomers();
+    toast(c ? "تم تعديل العميل ✔" : "تم حفظ العميل ✔");
+    if (more) { $("cfName").value = ""; $("cfCompany").value = ""; $("cfPhone").value = ""; $("cfName").focus(); return; }
+    $("modal2").hidden = true;
+    if (onSaved) onSaved(target);
+    updateModelBox(); renderParts(); renderFlow();
+  };
+  $("cfOk").onclick = () => save(false);
+  if ($("cfMore")) $("cfMore").onclick = () => save(true);
+  $("cfCancel").onclick = () => { $("modal2").hidden = true; };
+}
+$("btnNewCust").onclick = () => openCustomerForm(null);
+$("btnCustTpl").onclick = () => saveXlsx([{ name: "العملاء", header: ["اسم العميل", "اسم الشركة", "رقم التليفون"],
+  rows: customers.length ? customers.map(c => [c.name, c.company || "", c.phone || ""]) : [["محمد أحمد", "شركة المثال", "01000000000"]] }], "نموذج_العملاء");
+$("btnImpCust").onclick = () => $("custFile").click();
+$("custFile").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  let rows;
+  try { rows = await readTable(file); } catch (err) { toast("خطأ في قراءة الملف: " + err.message); return; }
+  let hi = -1, cN = 0, cC = 1, cP = 2;
+  for (let i = 0; i < Math.min(6, rows.length); i++) {
+    const r = rows[i].map(norm);
+    const a = r.findIndex(x => /عميل|customer|client|^name|^الاسم|^اسم$/.test(x)), b = r.findIndex(x => /شرك|company|مؤسس/.test(x)), c = r.findIndex(x => /تليفون|تلفون|هاتف|موبايل|محمول|جوال|phone|mobile|tel/.test(x));
+    if (a >= 0 && (b >= 0 || c >= 0)) { hi = i; cN = a; cC = b; cP = c; break; }
+  }
+  let added = 0, updated = 0, same = 0;
+  rows.slice(hi + 1).forEach(r => {
+    const name = String(r[cN] ?? "").trim(); if (!name) return;
+    const company = cC >= 0 ? String(r[cC] ?? "").trim() : "", phone = cP >= 0 ? fixPhone(r[cP]) : "";
+    const ex = customers.find(x => norm(x.name) === norm(name) && (norm(x.company) === norm(company) || !x.company));
+    if (!ex) { customers.push({ id: uid(), name, company, phone }); added++; }
+    else if ((company && ex.company !== company) || (phone && ex.phone !== phone)) { if (company) ex.company = company; if (phone) ex.phone = phone; updated++; }
+    else same++;
+  });
+  if (added || updated) await saveCustomers();
+  $("modal2Box").innerHTML = `<h3>📥 نتيجة استيراد العملاء</h3>
+    <p>✅ عملاء جداد: <b>${added}</b><br>✏ اتحدثت بياناتهم: <b>${updated}</b><br>➖ بدون تغيير: <b>${same}</b></p>
+    <div class="modal-actions"><button class="btn primary" id="impOk">تمام</button></div>`;
+  $("modal2").hidden = false;
+  $("impOk").onclick = () => { $("modal2").hidden = true; };
 };
 
 /* ===================== التاب الثالث: التقارير ===================== */
@@ -1641,12 +1839,12 @@ function renderReport(){
 /* ===================== شيتات Excel ===================== */
 const curDone = p => { const st = statusOf(p); return st.step ? (st.step.qty || 0) : ""; };
 function sheetParts(list){
-  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","ملاحظات","تاريخ التسجيل"],
-    rows: sortByMachine(list).map(p => { const st = statusOf(p); return [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), st.code === "asm" ? "" : fmt(st.since), fmt(p.assemblyDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
+  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الشركة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","ملاحظات","تاريخ التسجيل"],
+    rows: sortByMachine(list).map(p => { const st = statusOf(p); const c = custOfPart(p) || {}; return [p.name, p.machineNo, c.name || "", c.company || "", p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), st.code === "asm" ? "" : fmt(st.since), fmt(p.assemblyDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
 }
 function sheetStatus(list){
-  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
-    rows: sortByMachine(list.filter(p => !p.assemblyDate)).map(p => { const st = statusOf(p); return [p.name, p.machineNo, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
+  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
+    rows: sortByMachine(list.filter(p => !p.assemblyDate)).map(p => { const st = statusOf(p); return [p.name, p.machineNo, custLabel(custOfPart(p)), modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
 }
 function sheetStages(list){
   const rows = [];
@@ -1665,8 +1863,8 @@ function sheetShops(list){
 /* العدد المسلم = عدد آخر مرحلة خلصت */
 function deliveredQty(p){ const d = p.route.filter(s => s.end); return d.length ? (d[d.length - 1].qty || 0) : null; }
 function sheetAsm(list){
-  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
-    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
+  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","العميل","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
+    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, custLabel(custOfPart(p)), p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
 }
 function sheetHistory(list){
   const rows = [];
@@ -1689,13 +1887,18 @@ $("btnXlsRep").onclick = () => {
   saveXlsx([m[0]], m[1]);
 };
 function sheetMachines(){
-  return { name: "الماكينات", header: ["رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","عدد الأجزاء"],
-    rows: machines.map(m => [m.no, m.shape, m.filling, m.shape + " / " + m.filling, parts.filter(p => p.machineNo === m.no).length]) };
+  return { name: "الماكينات", header: ["رقم الماكينة","شكل الماكينة","نظام التعبئة","الموديل","العميل","الشركة","التليفون","عدد الأجزاء"],
+    rows: machines.map(m => { const c = custOfMachine(m) || {}; return [m.no, m.shape, m.filling, m.shape + " / " + m.filling, c.name || "", c.company || "", c.phone || "", parts.filter(p => p.machineNo === m.no).length]; }) };
 }
-$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetStore(parts), sheetAsm(parts), sheetIssues(parts, "short"), sheetIssues(parts, "over"), sheetHistory(parts), sheetParts(parts), sheetMachines()], "تقارير_الورشة");
+function sheetCustomers(){
+  return { name: "العملاء", header: ["اسم العميل","اسم الشركة","رقم التليفون","الماكينات","عدد الأجزاء"],
+    rows: customers.map(c => [c.name, c.company || "", c.phone || "", custMachines(c).map(m => m.no).join("، "), parts.filter(p => custOfPart(p) === c).length]) };
+}
+$("xAll").onclick = () => saveXlsx([sheetStatus(parts), sheetStages(parts), sheetShops(parts), sheetStore(parts), sheetAsm(parts), sheetIssues(parts, "short"), sheetIssues(parts, "over"), sheetHistory(parts), sheetParts(parts), sheetMachines(), sheetCustomers()], "تقارير_الورشة");
 $("xParts").onclick = () => saveXlsx([sheetParts(parts)], "سجل_الأجزاء");
 $("xHist").onclick = () => saveXlsx([sheetHistory(parts)], "سجل_المراحل");
 $("xMach").onclick = () => saveXlsx([sheetMachines()], "الماكينات");
+$("xCust").onclick = () => saveXlsx([sheetCustomers()], "العملاء");
 
 /* ===================== أزرار عامة ===================== */
 document.addEventListener("click", e => {
@@ -1732,9 +1935,10 @@ $("btnExport").onclick = async () => {
   toast("جاري تجهيز الباك اب...");
   const all = await getAllParts(), out = [];
   for (const x of all) out.push({ ...x, photo: x.photo ? await blobToDataURL(x.photo) : null });
-  const data = { app: "workshop-tracker", version: 4, exportedAt: Date.now(),
+  const data = { app: "workshop-tracker", version: 5, exportedAt: Date.now(),
     lists: listsData(),
-    machines: { items: machines, updatedAt: machinesUpdatedAt }, parts: out };
+    machines: { items: machines, updatedAt: machinesUpdatedAt },
+    customers: { items: customers, updatedAt: customersUpdatedAt }, parts: out };
   downloadBlob(new Blob([JSON.stringify(data)], { type: "application/json" }), `workshop_backup_${fileStamp()}.json`);
   localStorage.setItem("lastBackup", Date.now()); showLastBackup();
   toast(`تم تصدير ${out.length} جزء ✔`);
@@ -1769,6 +1973,11 @@ $("importFile").onchange = async e => {
     await putMeta("machines", { items: machines, updatedAt: machinesUpdatedAt });
     listMsg += " — وتم تحديث الماكينات";
   }
+  if (data.customers && (data.customers.updatedAt || 0) > customersUpdatedAt) {
+    customers = data.customers.items || []; customersUpdatedAt = data.customers.updatedAt;
+    await putMeta("customers", { items: customers, updatedAt: customersUpdatedAt });
+    listMsg += " — وتم تحديث العملاء";
+  }
   toast(`جديد: ${added} — محدث: ${updated} — بدون تغيير: ${skipped}${listMsg}`);
   renderLists();
   reload();
@@ -1780,7 +1989,7 @@ async function reload(){
   parts.sort((a, b) => b.createdAt - a.createdAt);
   cleanUrlCache();
   fillMachineFilters();
-  renderParts(); renderFlow(); renderReport(); renderMachines();
+  renderParts(); renderFlow(); renderReport(); renderMachines(); renderCustomers();
   if (routeId) renderRoute();
 }
 (async () => {
@@ -1802,6 +2011,8 @@ async function reload(){
     }
     const mc = await getMeta("machines");
     if (mc) { machines = mc.items || []; machinesUpdatedAt = mc.updatedAt || 0; }
+    const cu = await getMeta("customers");
+    if (cu) { customers = cu.items || []; customersUpdatedAt = cu.updatedAt || 0; }
     /* ترقية: أي ماكينة متسجل عليها أجزاء ومش موجودة في قائمة الماكينات تتضاف تلقائياً */
     let added = 0;
     for (const p of await getAllParts()) {
