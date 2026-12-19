@@ -109,6 +109,12 @@
   body.readonly [data-act=deliver], body.readonly [data-act=setqty], body.readonly [data-act=unasm], body.readonly [data-mact], body.readonly [data-cact],
   body.readonly .route-add, body.readonly [data-ract], body.readonly #btnImport, body.readonly #listsBox .admin-only, body.readonly #btnAdmin{display:none !important}
   body.readonly .step input{pointer-events:none;background:#f4f5f7}
+  .non-admin-note{display:none}
+  body.not-admin .non-admin-note{display:block;margin-bottom:6px}
+  body.not-admin .admin-card, body.not-admin #listsBox .admin-only, body.not-admin #btnAdmin, body.not-admin #btnLock,
+  body.not-admin #btnXlsParts, body.not-admin #btnXlsRep, body.not-admin #btnMachTpl, body.not-admin #btnCustTpl,
+  body.not-admin [data-mact=del], body.not-admin [data-cact=del]{display:none !important}
+  body.not-admin #tab-settings > .card:first-child{display:none}
   .user-row{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px}
   .user-row span{flex:1;direction:ltr;text-align:right}
   .bom-card{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -502,18 +508,8 @@
         <button class="btn ghost" id="cloudLogout" type="button">🚪 تسجيل خروج</button>
       </div>
     </div>
-    <div class="card" id="usersCard" hidden>
-      <h2>👥 مستخدمين البرنامج (للأدمن بس)</h2>
-      <div class="muted">الأول اعمل الحساب (إيميل وباسورد) من Firebase Console ← Authentication ← Users ← Add user، وبعدين ضيف الإيميل هنا وحدد صلاحيته.</div>
-      <div class="add-row">
-        <input id="newUserEmail" type="email" dir="ltr" placeholder="email@example.com">
-        <select id="newUserRole" style="direction:rtl"><option value="editor">✏ يعدّل</option><option value="viewer">👁 يتفرج بس</option></select>
-        <button class="btn primary small" id="addUser" type="button">➕ إضافة</button>
-      </div>
-      <div id="usersList" style="margin-top:8px"></div>
-    </div>
 
-    <div class="card">
+    <div class="card admin-card">
       <h2>📊 تصدير Excel</h2>
       <div class="btn-grid">
         <button class="btn primary" id="xAll">📊 كل التقارير (ملف واحد)</button>
@@ -524,7 +520,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card admin-card">
       <h2>💾 النسخ الاحتياطي (نقل البيانات بين الموبايل والكمبيوتر)</h2>
       <div class="btn-grid">
         <button class="btn primary" id="btnExport">⬇ تصدير باك اب</button>
@@ -536,6 +532,7 @@
 
     <div class="card" id="listsBox">
       <h2>📋 القوائم</h2>
+      <div class="muted non-admin-note">🔒 تعديل القوائم للأدمن بس.</div>
       <div class="lists">
         <div>
           <h3>مراحل التصنيع داخل الورشة (بالترتيب)</h3>
@@ -622,8 +619,15 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "272619325819",
   appId: "1:272619325819:web:5864b1d2265dd3947bd5de"
 };
-/* إيميل الأدمن: هو بس اللي بيضيف المستخدمين ويحدد مين يعدّل ومين يتفرج */
+/* ======================================================================
+   👥 الصلاحيات — لازم تبقى نفس الإيميلات اللي في قواعد Firebase (Rules)
+   الأدمن: يعدّل كل حاجة + تعديل القوائم + تصدير Excel والباك اب
+   يعدّل: يسجل ويعدّل الأجزاء والمراحل والماكينات والعملاء
+   يتفرج: يشوف بس (فاضية دلوقتي)
+   ====================================================================== */
 const ADMIN_EMAIL = "josephdos46262@gmail.com";
+const EDITOR_EMAILS = ["contact@superpackegypt.com", "info@superpackegypt.com"];
+const VIEWER_EMAILS = [];
 
 /* ===================== القوائم الثابتة ===================== */
 const SHAPES = ["BD 250","BD 250 Brick","BD 300","BD 400","BD 400 - 4CS","BD CM","Bread Extruder",
@@ -788,6 +792,7 @@ const XLSX = (() => {
   return { build };
 })();
 function saveXlsx(sheets, baseName){
+  if (typeof isAdminAccount === "function" && !isAdminAccount()) { toast("🔒 تصدير Excel للأدمن بس"); return; }
   downloadBlob(XLSX.build(sheets), `${baseName}_${fileStamp()}.xlsx`);
   toast("تم تصدير ملف Excel ✔");
 }
@@ -1564,7 +1569,9 @@ function askPassword(){
     setTimeout(() => $("pwdIn").focus(), 50);
   });
 }
+const isAdminAccount = () => !cloud.enabled || cloud.role === "admin";
 async function requireAdmin(){
+  if (!isAdminAccount()) { toast("🔒 ده للأدمن بس"); return false; }
   if (isAdmin()) { setAdmin(true); return true; }   // تجديد المدة
   const p = await askPassword();
   if (p === null) return false;
@@ -2470,13 +2477,12 @@ function renderCloudCard(){
   const info = $("cloudInfo");
   if (!cloud.enabled) {
     info.innerHTML = FIREBASE_CONFIG ? "⚠ مكتبة Firebase ما اتحملتش (غالباً مفيش نت) — البرنامج شغال على الجهاز بس، وهيتصل لوحده لما تفتحه والنت شغال." : "Firebase مش متوصل لسه — البرنامج شغال على الجهاز بس.";
-    $("cloudSync").hidden = $("cloudLogout").hidden = true; $("usersCard").hidden = true; return;
+    $("cloudSync").hidden = $("cloudLogout").hidden = true; return;
   }
   const roleTxt = { admin: "👑 أدمن", editor: "✏ يعدّل", viewer: "👁 يتفرج بس" }[cloud.role] || "—";
   info.innerHTML = cloud.user ? `الحساب: <b dir="ltr">${esc(cloud.user.email)}</b> — الصلاحية: <b>${roleTxt}</b><br>
     الحالة: ${$("cloudState").textContent}${cloud.lastSync ? ` — آخر مزامنة: ${new Date(cloud.lastSync).toLocaleTimeString("ar-EG")}` : ""}${cloud.error ? `<br><span class="late">${esc(cloud.error)}</span>` : ""}` : "مش مسجل دخول";
   $("cloudSync").hidden = $("cloudLogout").hidden = !cloud.user;
-  $("usersCard").hidden = cloud.role !== "admin";
 }
 /* تحويل الجزء لشكل يتخزن على السيرفر (من غير الصورة) */
 function partToCloud(p){
@@ -2521,16 +2527,17 @@ async function cloudDeletePart(id){
 }
 async function cloudPushMeta(key, value){
   if (!cloud.ready || !canWrite()) return;
+  if (key === "lists" && cloud.role !== "admin") return;     // القوائم يعدّلها الأدمن بس
   cloud.pending++; setCloudState();
   try { await dbRef("meta/" + key).set(JSON.parse(JSON.stringify(value))); cloud.lastSync = Date.now(); }
   catch (err) { cloud.error = "خطأ في رفع القوائم: " + err.message; }
   cloud.pending--; setCloudState();
 }
 /* تطبيق القوائم الجاية من السيرفر على الجهاز */
-async function applyMeta(key, v){
+async function applyMeta(key, v, force){
   if (!v) return;
   if (key === "lists") {
-    if ((v.updatedAt || 0) <= listsUpdatedAt) return;
+    if (!force && (v.updatedAt || 0) <= listsUpdatedAt) return;
     stages = v.stages || []; shops = v.shops || []; shapesList = v.shapes || [...SHAPES];
     fillingsList = v.fillings || [...FILLINGS]; materialsList = v.materials || [...DEFAULT_MATERIALS]; listsUpdatedAt = v.updatedAt;
     await idbPutMeta("lists", listsData()); refreshModelSelects(); renderLists();
@@ -2588,6 +2595,7 @@ async function fullSync(){
     // القوائم
     for (const key of SYNC_META) {
       const sv = (await dbRef("meta/" + key).get()).val(), lv = localMeta(key);
+      if (key === "lists" && cloud.role !== "admin") { if (sv) await applyMeta(key, sv, true); continue; }
       if (sv && (sv.updatedAt || 0) > (lv.updatedAt || 0)) await applyMeta(key, sv);
       else if (writer && (!sv || (lv.updatedAt || 0) > (sv.updatedAt || 0))) await cloudPushMeta(key, lv);
     }
@@ -2619,7 +2627,7 @@ function attachListeners(){
   pr_.on("child_added", async snap => { if (await applyServerPart(snap.key, snap.val())) scheduleReload(); });
   pr_.on("child_changed", async snap => { if (await applyServerPart(snap.key, snap.val())) scheduleReload(); });
   pr_.on("child_removed", async snap => { serverParts.delete(snap.key); const l = await pr(store("parts").get(snap.key)); if (l && l.syncedAt) { await idbDelPart(snap.key); scheduleReload(); } });
-  for (const key of SYNC_META) dbRef("meta/" + key).on("value", snap => applyMeta(key, snap.val()));
+  for (const key of SYNC_META) dbRef("meta/" + key).on("value", snap => applyMeta(key, snap.val(), key === "lists" && cloud.role !== "admin"));
   fbDB.ref(".info/connected").on("value", snap => {
     const was = cloud.connected; cloud.connected = !!snap.val(); setCloudState();
     if (cloud.connected && !was && cloud.ready) fullSync();      // رجع النت → ارفع اللي اتعمل أوفلاين
@@ -2652,44 +2660,23 @@ $("cloudLogout").onclick = async () => { if (confirm("تسجيل خروج من �
 $("cloudSync").onclick = () => fullSync();
 async function onUser(u){
   detachListeners(); cloud.ready = false; cloud.user = u; cloud.role = null; serverParts.clear();
-  document.body.classList.remove("readonly");
+  document.body.classList.remove("readonly", "not-admin");
   if (!u) { setCloudState(); showLogin(""); return; }
-  try {
-    if (u.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) cloud.role = "admin";
-    else cloud.role = (await fbDB.ref("users/" + emailKey(u.email)).get()).val();
-  } catch (err) { showLogin("مش قادر أوصل لـ Firebase: " + err.message, true); return; }
-  if (!["admin", "editor", "viewer"].includes(cloud.role)) {
-    cloud.role = null; setCloudState();
-    showLogin(`الحساب ${u.email} مش متضاف للبرنامج — كلم الأدمن يضيفه من الإعدادات.`, true); return;
+  const em = u.email.toLowerCase(), inList = l => l.some(x => x.toLowerCase() === em);
+  cloud.role = em === ADMIN_EMAIL.toLowerCase() ? "admin" : inList(EDITOR_EMAILS) ? "editor" : inList(VIEWER_EMAILS) ? "viewer" : null;
+  if (!cloud.role) {
+    setCloudState();
+    showLogin(`الحساب ${u.email} مش مسموح له يدخل البرنامج — كلم الأدمن.`, true); return;
   }
   $("loginBox").hidden = true;
   document.body.classList.toggle("readonly", cloud.role === "viewer");
+  document.body.classList.toggle("not-admin", cloud.role !== "admin");
+  if (cloud.role !== "admin" && currentPage === "settings") setAdmin(false);
   cloud.ready = true; setCloudState();
   attachListeners();
-  if (cloud.role === "admin") watchUsers();
   await fullSync();
   toast(`☁ أهلاً — ${u.email}`);
 }
-/* إدارة المستخدمين (الأدمن) */
-function watchUsers(){
-  fbDB.ref("users").on("value", snap => {
-    const v = snap.val() || {};
-    $("usersList").innerHTML = Object.entries(v).map(([k, r]) => `<div class="user-row"><span>${esc(k.replace(/,/g, "."))}</span>
-      <select data-urole="${esc(k)}" style="width:auto;direction:rtl"><option value="editor" ${r === "editor" ? "selected" : ""}>✏ يعدّل</option><option value="viewer" ${r === "viewer" ? "selected" : ""}>👁 يتفرج بس</option></select>
-      <button class="btn icon danger" data-udel="${esc(k)}">🗑</button></div>`).join("") || `<div class="muted">لسه مفيش مستخدمين غيرك</div>`;
-  });
-}
-$("addUser").onclick = async () => {
-  const e = $("newUserEmail").value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { toast("اكتب إيميل صحيح"); return; }
-  try { await fbDB.ref("users/" + emailKey(e)).set($("newUserRole").value); $("newUserEmail").value = ""; toast("تمت الإضافة ✔"); }
-  catch (err) { toast("⚠ " + err.message); }
-};
-$("usersList").addEventListener("change", async e => { const t = e.target.closest("[data-urole]"); if (t) await fbDB.ref("users/" + t.dataset.urole).set(t.value); });
-$("usersList").addEventListener("click", async e => {
-  const t = e.target.closest("[data-udel]"); if (!t) return;
-  if (confirm(`إلغاء صلاحية ${t.dataset.udel.replace(/,/g, ".")}؟`)) await fbDB.ref("users/" + t.dataset.udel).remove();
-});
 function cloudInit(){
   if (!FIREBASE_CONFIG || typeof firebase === "undefined") { cloud.enabled = false; setCloudState(); return; }
   try {
