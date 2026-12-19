@@ -90,6 +90,33 @@
   .model-box .lbl{color:var(--muted);font-size:12px}
   .model-box b{direction:ltr;display:inline-block;color:var(--pri)}
   .model-box.warn{background:#fdf3f2;border-color:#efc4be;color:var(--danger)}
+  .sel-bar{position:fixed;bottom:0;left:0;right:0;z-index:25;background:#fff;border-top:2px solid var(--pri);box-shadow:0 -4px 14px rgba(0,0,0,.12);padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  body.sel-mode main{padding-bottom:90px}
+  @media (min-width:900px){ body.pinned.nav-open .sel-bar{right:260px} }
+  .pcard.selectable{cursor:pointer;position:relative;padding-left:38px}
+  .pcard.selectable .acts{display:none}
+  .pcard.selected{border-color:var(--pri);box-shadow:0 0 0 2px #c9daf0;background:#f5f9fe}
+  .pcard .pick{position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:var(--pri)}
+  #btnSelMode.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .bulk-names{font-size:12px;color:var(--muted);max-height:60px;overflow:auto;margin:6px 0 10px}
+  .mode-row{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}
+  .mode-row label{flex-direction:row;align-items:flex-start;gap:6px;font-size:13px;color:var(--ink);max-width:420px}
+  .mode-row input{width:auto;margin-top:3px}
+  .bom-card{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .modal.wide{max-width:1000px}
+  .bom-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:10px}
+  .bom-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#f6f8fb;border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px}
+  .bom-bar select{width:auto;min-width:160px;direction:ltr}
+  .bom-table{font-size:13px}
+  .bom-table td{padding:5px 6px}
+  .bom-table img{width:44px;height:44px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;cursor:zoom-in}
+  .bom-table input[type=text]{min-width:180px;padding:5px 7px;font-size:13px;direction:ltr;text-align:left}
+  .bom-table input[type=number]{width:64px;padding:5px;font-size:13px}
+  .bom-table select{padding:5px;font-size:12px;direction:ltr;min-width:130px}
+  .bom-table tr.off{opacity:.45}
+  .bom-table tr.dup td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+  .bom-wrap{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .bom-wrap thead th{position:sticky;top:0;z-index:1}
   .subnav .btn.active{background:var(--pri);color:#fff;border-color:var(--pri)}
   .qty{font-size:12px;font-weight:600;color:var(--ok)}
   .qty.part{color:var(--ex)}
@@ -321,6 +348,12 @@
       <button class="btn" data-page="machines">1️⃣ أرقام الماكينات والموديلات</button>
       <button class="btn" data-page="parts">2️⃣ تسجيل الأجزاء</button>
     </div>
+    <div class="card bom-card">
+      <div><b>📥 استيراد أجزاء من ملف BOM (Excel)</b>
+        <div class="muted">ملف فيه صورة الجزء + اسمه + العدد (زي BOM الـSolidWorks). بتختار رقم الماكينة والخامة قبل الحفظ.</div></div>
+      <button class="btn primary" id="btnBom" type="button">📥 استيراد من BOM</button>
+      <input type="file" id="bomFile" accept=".xlsx" hidden>
+    </div>
     <form id="partForm" class="card" autocomplete="off">
       <h2 id="formTitle">تسجيل جزء جديد</h2>
       <div class="grid">
@@ -399,9 +432,19 @@
           <option value="ex">في ورش خارجية</option>
           <option value="ready">جاهزة للتسليم</option>
         </select>
+        <select id="flowMaterial"><option value="">كل الخامات</option></select>
+        <button class="btn" id="btnSelMode" type="button">☑ تحديد مراحل لمجموعة أجزاء</button>
       </div>
       <div id="flowCount" class="count"></div>
       <div id="flowList" class="flow-list"></div>
+    </div>
+    <div id="selBar" class="sel-bar" hidden>
+      <span>المحدد: <b id="selCount">0</b> جزء</span>
+      <button class="btn small" id="selAll" type="button">☑ تحديد كل الظاهر</button>
+      <button class="btn small" id="selNone" type="button">☐ إلغاء التحديد</button>
+      <span style="flex:1"></span>
+      <button class="btn small primary" id="selRoute" type="button">🛠 تحديد المسار للمحدد</button>
+      <button class="btn small ghost" id="selExit" type="button">✕ خروج</button>
     </div>
 
   </section>
@@ -1073,11 +1116,27 @@ function nextBtnText(p){
   if (nx.type === "ex") return `🚚 إرسال إلى ورشة ${nx.label}`;
   return `▶ التالي: ${nx.label}`;
 }
+let selMode = false;
+const selected = new Set();
+function flowRows(){
+  const q = $("flowSearch").value.trim().toLowerCase(), fm = $("flowMachine").value, fs = $("flowStatus").value, fmat = $("flowMaterial").value;
+  return parts.filter(p => !isDone(p) && matchLink(p, fm) && (!fs || statusOf(p).code === fs) &&
+    (!fmat || (fmat === "-" ? !p.material : p.material === fmat)) && matchQ(p, q));
+}
+function fillFlowMaterial(){
+  const s = $("flowMaterial"), cur = s.value, act = parts.filter(p => !isDone(p));
+  const used = [...new Set(act.map(p => p.material).filter(Boolean))];
+  const list = [...materialsList.filter(m => used.includes(m)), ...used.filter(m => !materialsList.includes(m))];
+  s.innerHTML = `<option value="">كل الخامات</option>` + list.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("")
+    + (act.some(p => !p.material) ? `<option value="-">⚠ من غير خامة</option>` : "");
+  s.value = [...s.options].some(o => o.value === cur) ? cur : "";
+}
 function renderFlow(){
-  const q = $("flowSearch").value.trim().toLowerCase(), fm = $("flowMachine").value, fs = $("flowStatus").value;
-  const rows = parts.filter(p => !isDone(p) && matchLink(p, fm) &&
-    (!fs || statusOf(p).code === fs) && matchQ(p, q));
+  fillFlowMaterial();
+  const rows = flowRows();
+  for (const id of [...selected]) if (!parts.some(p => p.id === id && !isDone(p))) selected.delete(id);
   $("flowCount").textContent = `عدد الأجزاء الجارية: ${rows.length}`;
+  updateSelBar();
   if (!rows.length) { $("flowList").innerHTML = `<div class="empty">لا توجد أجزاء</div>`; return; }
   $("flowList").innerHTML = rows.map(p => {
     const st = statusOf(p), done = p.route.filter(s => s.end).length, tot = p.route.length;
@@ -1086,7 +1145,8 @@ function renderFlow(){
     else if (st.code === "ready") acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم ${destTo(p)}</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     else if (storeInfo(p)) acts = `<button class="btn small ok" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم من المخزن ${destTo(p)}</button><button class="btn small" data-act="setqty" data-id="${p.id}">🔢 العدد</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
     else acts = `<button class="btn small primary" data-act="next" data-id="${p.id}">${esc(nextBtnText(p))}</button><button class="btn small" data-act="setqty" data-id="${p.id}" title="تحديث العدد المكتمل">🔢 المكتمل</button><button class="btn small" data-act="route" data-id="${p.id}">🛠 المسار</button>`;
-    return `<div class="pcard">
+    return `<div class="pcard ${selMode ? "selectable" : ""} ${selected.has(p.id) ? "selected" : ""}" data-pid="${p.id}">
+      ${selMode ? `<input type="checkbox" class="pick" data-sel="${p.id}" ${selected.has(p.id) ? "checked" : ""}>` : ""}
       <div class="ph">${thumbHTML(p)}</div>
       <div class="t">${esc(p.name)}</div>
       <div class="psub">${p.machineNo ? "#" + esc(p.machineNo) + " · " + esc(modelOf(p)) : ""}${(c => c ? "🔧 قطعة غيار · 👤 " + esc(custLabel(c)) : "")(custOfPart(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} قطعة</div>
@@ -1098,6 +1158,110 @@ function renderFlow(){
 $("flowSearch").oninput = renderFlow;
 $("flowMachine").onchange = renderFlow;
 $("flowStatus").onchange = renderFlow;
+$("flowMaterial").onchange = renderFlow;
+
+/* ===================== تحديد مراحل لمجموعة أجزاء ===================== */
+function setSelMode(on){
+  selMode = on; if (!on) selected.clear();
+  document.body.classList.toggle("sel-mode", on);
+  $("btnSelMode").classList.toggle("on", on);
+  $("btnSelMode").textContent = on ? "✕ خروج من التحديد" : "☑ تحديد مراحل لمجموعة أجزاء";
+  $("selBar").hidden = !on;
+  renderFlow();
+  if (on) toast("اختار الأجزاء بالضغط عليها — أو فلتر بالماكينة والخامة ودوس تحديد كل الظاهر");
+}
+function updateSelBar(){ $("selCount").textContent = selected.size; $("selRoute").disabled = !selected.size; }
+$("btnSelMode").onclick = () => setSelMode(!selMode);
+$("selExit").onclick = () => setSelMode(false);
+$("selAll").onclick = () => { flowRows().forEach(p => selected.add(p.id)); renderFlow(); };
+$("selNone").onclick = () => { selected.clear(); renderFlow(); };
+$("flowList").addEventListener("click", e => {
+  if (!selMode) return;
+  const card = e.target.closest(".pcard"); if (!card) return;
+  if (e.target.closest("[data-act=view]")) return;     // الصورة بتتفتح عادي
+  e.preventDefault(); e.stopPropagation();
+  const id = card.dataset.pid;
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  card.classList.toggle("selected", selected.has(id));
+  const cb = card.querySelector(".pick"); if (cb) cb.checked = selected.has(id);
+  updateSelBar();
+}, true);
+
+let bulkSteps = [];
+$("selRoute").onclick = openBulkRoute;
+function openBulkRoute(){
+  const sel = parts.filter(p => selected.has(p.id));
+  if (!sel.length) { toast("اختار أجزاء الأول"); return; }
+  bulkSteps = [];
+  const started = sel.filter(p => p.route.some(s => s.end || s.start)).length;
+  const withRoute = sel.filter(p => p.route.length).length;
+  const donors = parts.filter(p => p.route.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 60);
+  openModal(`<h3>🛠 تحديد مسار التصنيع لـ ${sel.length} جزء</h3>
+    <div class="bulk-names">${sel.map(p => esc(p.name)).join(" · ")}</div>
+    ${withRoute ? `<div class="mode-row">
+      <label><input type="radio" name="bulkMode" value="replace" checked> <span><b>استبدال المراحل اللي لسه ما خلصتش</b><br><span class="muted">المراحل المنتهية بتفضل زي ما هي في السجل، والباقي بيتبدل بالمسار الجديد</span></span></label>
+      <label><input type="radio" name="bulkMode" value="append"> <span><b>إضافة في آخر المسار</b><br><span class="muted">المسار الحالي بيفضل، والمراحل الجديدة بتتضاف بعده</span></span></label>
+    </div><div class="muted">${withRoute} جزء من المحددين ليهم مسار قبل كده${started ? `، و${started} منهم بدأوا فعلاً` : ""}.</div>` : ""}
+    <div id="bulkList" style="margin-top:10px"></div>
+    <div class="route-add"><select id="bulkAdd">${routeOptions()}</select></div>
+    ${donors.length ? `<div class="route-add"><select id="bulkCopy"><option value="">📋 أو انسخ مسار جزء تاني...</option>${donors.map(p => `<option value="${p.id}">${esc(p.name)}${p.machineNo ? " — #" + esc(p.machineNo) : ""} (${p.route.length} مراحل)</option>`).join("")}</select></div>` : ""}
+    <div class="modal-actions">
+      <button class="btn primary" id="bulkGo">✔ تطبيق على ${sel.length} جزء</button>
+      <button class="btn" id="bulkCancel">إلغاء</button>
+    </div>`);
+  renderBulkList();
+  $("bulkAdd").onchange = () => {
+    const [type, ref] = $("bulkAdd").value.split(":"); $("bulkAdd").value = ""; if (!ref) return;
+    const src = type === "in" ? stages.find(x => x.id === ref) : shops.find(x => x.id === ref); if (!src) return;
+    bulkSteps.push({ type, ref, label: type === "in" ? stageLabel(src) : src.name });
+    renderBulkList();
+  };
+  if ($("bulkCopy")) $("bulkCopy").onchange = () => {
+    const d = findPart($("bulkCopy").value); $("bulkCopy").value = ""; if (!d) return;
+    bulkSteps = d.route.map(s => ({ type: s.type, ref: s.ref, label: s.label }));
+    renderBulkList(); toast(`اتنسخ مسار "${d.name}"`);
+  };
+  $("bulkCancel").onclick = closeModal;
+  $("bulkGo").onclick = applyBulkRoute;
+}
+function renderBulkList(){
+  $("bulkList").innerHTML = bulkSteps.map((s, i) => `<div class="step"><span class="ic">${s.type === "ex" ? "🚚" : "⚙"}</span>
+    <span class="lb">${i + 1}. ${esc(s.label)}${s.type === "ex" ? `<span class="tag-ex">ورشة خارجية</span>` : ""}</span>
+    <div class="sbtns"><button class="btn icon" data-bk="up" data-i="${i}" ${i === 0 ? "disabled" : ""}>▲</button>
+    <button class="btn icon" data-bk="down" data-i="${i}" ${i === bulkSteps.length - 1 ? "disabled" : ""}>▼</button>
+    <button class="btn icon danger" data-bk="del" data-i="${i}">🗑</button></div></div>`).join("")
+    || `<div class="empty" style="padding:14px">اختار المراحل بالترتيب من القائمة تحت، أو انسخ مسار جزء تاني</div>`;
+}
+$("modalBox").addEventListener("click", e => {
+  const t = e.target.closest("[data-bk]"); if (!t) return;
+  const i = +t.dataset.i, a = t.dataset.bk;
+  if (a === "up" && i > 0) [bulkSteps[i - 1], bulkSteps[i]] = [bulkSteps[i], bulkSteps[i - 1]];
+  else if (a === "down" && i < bulkSteps.length - 1) [bulkSteps[i + 1], bulkSteps[i]] = [bulkSteps[i], bulkSteps[i + 1]];
+  else if (a === "del") bulkSteps.splice(i, 1);
+  renderBulkList();
+});
+async function applyBulkRoute(){
+  if (!bulkSteps.length) { toast("اختار مرحلة واحدة على الأقل"); return; }
+  const mode = (document.querySelector('input[name="bulkMode"]:checked') || { value: "replace" }).value;
+  const sel = parts.filter(p => selected.has(p.id) && !isDone(p));
+  const now = Date.now();
+  await new Promise((res, rej) => {
+    const tx = db.transaction("parts", "readwrite"), st = tx.objectStore("parts");
+    sel.forEach((p, k) => {
+      const fresh = bulkSteps.map((s, j) => ({ id: uid() + k + "_" + j, type: s.type, ref: s.ref, label: s.label, start: "", end: "", qty: 0 }));
+      const keep = mode === "append" ? p.route : p.route.filter(s => s.end);
+      p.route = [...keep, ...fresh];
+      normalize(p);
+      p.updatedAt = now;
+      st.put(p);
+    });
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+  closeModal();
+  setSelMode(false);
+  await reload();
+  toast(`تم تحديد المسار لـ ${sel.length} جزء ✔`);
+}
 
 /* الانتقال للمرحلة التالية */
 async function advance(id){
@@ -1171,7 +1335,7 @@ async function undoAssembly(id){
 
 /* ===================== نافذة مسار الجزء ===================== */
 function openModal(html){ $("modalBox").innerHTML = html; $("modal").hidden = false; }
-function closeModal(){ $("modal").hidden = true; $("modalBox").innerHTML = ""; routeId = null; }
+function closeModal(){ $("modal").hidden = true; $("modalBox").innerHTML = ""; $("modalBox").classList.remove("wide"); routeId = null; }
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 
 function askNumber(title, msg, def, need){
@@ -1498,15 +1662,16 @@ async function unzip(buf){
   }
   return {
     names: [...entries.keys()],
-    async read(name){
+    async bytes(name){
       const e = entries.get(name); if (!e) return null;
       const ln = dv.getUint16(e.loff + 26, true), le = dv.getUint16(e.loff + 28, true);
       const data = new Uint8Array(buf, e.loff + 30 + ln + le, e.csize);
-      if (e.method === 0) return dec.decode(data);
+      if (e.method === 0) return data;
       if (typeof DecompressionStream === "undefined") throw new Error("المتصفح قديم — حدّث Chrome أو استخدم ملف CSV");
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      return await new Response(stream).text();
-    }
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    },
+    async read(name){ const b = await this.bytes(name); return b ? dec.decode(b) : null; }
   };
 }
 const parseXML = s => new DOMParser().parseFromString(s, "application/xml");
@@ -1528,6 +1693,10 @@ async function readTable(file){
     const sep = first.includes(";") && !first.includes(",") ? ";" : first.includes("\t") ? "\t" : ",";
     return t.split(/\r?\n/).filter(l => l.trim()).map(l => splitCSV(l, sep));
   }
+  return (await openXlsx(file)).rows.filter(Boolean);
+}
+/* فتح ملف xlsx: الصفوف بأرقامها الحقيقية + الملف المفكوك + مسار الشيت */
+async function openXlsx(file){
   const z = await unzip(await file.arrayBuffer());
   let sheetPath = z.names.find(n => /^xl\/worksheets\/sheet\d*\.xml$/i.test(n));
   const wb = await z.read("xl/workbook.xml"), rels = await z.read("xl/_rels/workbook.xml.rels");
@@ -1553,7 +1722,35 @@ async function readTable(file){
     }
     rows[ri] = Array.from(arr, x => x ?? "");
   }
-  return rows.filter(Boolean);
+  return { z, sheetPath, rows };
+}
+/* الصور المربوطة بصفوف الشيت (زي عمود Document Preview في BOM من SolidWorks) */
+async function sheetImages(z, sheetPath){
+  const out = new Map();     // رقم الصف (من 0) ← Blob
+  const dir = sheetPath.replace(/[^/]+$/, ""), base = sheetPath.split("/").pop();
+  const resolve = (from, t) => { if (t.startsWith("/")) return t.slice(1); const parts = (from + t).split("/"), st = []; for (const x of parts) { if (x === "..") st.pop(); else if (x && x !== ".") st.push(x); } return st.join("/"); };
+  const srels = await z.read(dir + "_rels/" + base + ".rels");
+  let drawings = [];
+  if (srels) drawings = tagsOf(parseXML(srels), "Relationship").filter(r => /drawing$/.test(r.getAttribute("Type"))).map(r => resolve(dir, r.getAttribute("Target")));
+  if (!drawings.length) drawings = z.names.filter(n => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
+  for (const dp of drawings) {
+    const dxml = await z.read(dp); if (!dxml) continue;
+    const ddir = dp.replace(/[^/]+$/, ""), drels = await z.read(ddir + "_rels/" + dp.split("/").pop() + ".rels");
+    const map = new Map(drels ? tagsOf(parseXML(drels), "Relationship").map(r => [r.getAttribute("Id"), resolve(ddir, r.getAttribute("Target"))]) : []);
+    const doc = parseXML(dxml);
+    for (const a of [...tagsOf(doc, "twoCellAnchor"), ...tagsOf(doc, "oneCellAnchor")]) {
+      const fr = tagsOf(a, "from")[0], blip = tagsOf(a, "blip")[0];
+      if (!fr || !blip) continue;
+      const row = +(tagsOf(fr, "row")[0] || {}).textContent;
+      const rid = blip.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed") || blip.getAttribute("r:embed");
+      const path = map.get(rid);
+      if (isNaN(row) || !path || out.has(row)) continue;
+      const bytes = await z.bytes(path); if (!bytes) continue;
+      const ext = (path.split(".").pop() || "png").toLowerCase();
+      out.set(row, new Blob([bytes], { type: ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "gif" ? "image/gif" : "image/png" }));
+    }
+  }
+  return out;
 }
 const norm = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const matchList = (v, list) => list.find(x => norm(x) === norm(v)) || null;
@@ -1685,6 +1882,162 @@ $("custFile").onchange = async e => {
   $("modal2").hidden = false;
   $("impOk").onclick = () => { $("modal2").hidden = true; };
 };
+
+/* ===================== استيراد أجزاء من BOM ===================== */
+let bom = null;   // { file, rows:[{on,img,url,raw,name,qty,mat,dup}], prefix, strip }
+const BOM_EXT = /\.(sldprt|sldasm|ipt|iam|prt|asm|par|psm|step|stp|igs|iges|dwg|dxf|x_t)$/i;
+$("btnBom").onclick = () => $("bomFile").click();
+$("bomFile").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  toast("جاري قراءة الملف...");
+  let x, imgs;
+  try { x = await openXlsx(file); imgs = await sheetImages(x.z, x.sheetPath); }
+  catch (err) { toast("خطأ في قراءة الملف: " + err.message); return; }
+  const rows = x.rows;
+  // تحديد صف العناوين وأعمدة الاسم والعدد
+  let hi = -1, cName = -1, cQty = -1;
+  for (let i = 0; i < Math.min(8, rows.length); i++) {
+    const r = (rows[i] || []).map(norm); if (!r.length) continue;
+    const a = r.findIndex(v => /file name|part name|part no|^name|description|اسم|الجزء|الصنف|البيان/.test(v));
+    const b = r.findIndex(v => /qty|quantity|العدد|الكمية|كمية/.test(v));
+    if (a >= 0 && b >= 0) { hi = i; cName = a; cQty = b; break; }
+  }
+  if (cName < 0) {   // من غير عناوين: أطول عمود نصي = الاسم، أول عمود أرقام = العدد
+    const sample = rows.filter(Boolean).slice(0, 30), w = Math.max(...sample.map(r => r.length), 0);
+    let best = -1, bl = 0;
+    for (let c = 0; c < w; c++) { const l = sample.reduce((s, r) => s + (isNaN(+r[c]) ? String(r[c] || "").length : 0), 0); if (l > bl) { bl = l; best = c; } }
+    cName = best;
+    for (let c = 0; c < w; c++) if (c !== cName && sample.filter(r => r[c] !== "" && !isNaN(+r[c])).length > sample.length / 2) { cQty = c; break; }
+  }
+  if (cName < 0) { toast("مش لاقي عمود أسماء الأجزاء في الملف"); return; }
+  const list = [];
+  rows.forEach((r, ri) => {
+    if (!r || ri <= hi) return;
+    const raw = String(r[cName] ?? "").trim(); if (!raw) return;
+    const q = parseInt(cQty >= 0 ? r[cQty] : 1, 10);
+    const img = imgs.get(ri) || null;
+    list.push({ on: true, img, url: img ? URL.createObjectURL(img) : "", raw, qty: q > 0 ? q : 1, mat: "", dup: false });
+  });
+  if (!list.length) { toast("الملف مفيهوش أجزاء"); return; }
+  // بادئة رقم المشروع المتكررة (زي 1824_1817_)
+  const cnt = new Map();
+  list.forEach(r => { const m = r.raw.match(/^(\d+[_-]\d+[_-])/); if (m) cnt.set(m[1], (cnt.get(m[1]) || 0) + 1); });
+  const top = [...cnt].sort((a, b) => b[1] - a[1])[0];
+  bom = { file: file.name, rows: list, prefix: top && top[1] >= list.length / 2 ? top[0] : "", strip: true, imgs: imgs.size };
+  bomNames();
+  openBomModal();
+};
+function bomNames(){
+  bom.rows.forEach(r => {
+    let n = r.raw.replace(BOM_EXT, "").trim();
+    if (bom.strip && bom.prefix && n.startsWith(bom.prefix)) n = n.slice(bom.prefix.length).trim();
+    r.name = n;
+  });
+}
+function bomLinkOptions(){
+  return `<option value="">— اختار رقم الماكينة —</option>
+    <optgroup label="🏷 الماكينات">${machines.map(m => `<option value="m:${esc(m.no)}">${esc(m.no)} — ${esc(m.shape)} / ${esc(m.filling)}</option>`).join("")}</optgroup>
+    ${customers.length ? `<optgroup label="🔧 عملاء قطع الغيار">${customers.map(c => `<option value="c:${c.id}">${esc(custLabel(c))}</option>`).join("")}</optgroup>` : ""}`;
+}
+const matOpts = v => `<option value="">— الخامة —</option>` + materialsList.map(m => `<option value="${esc(m)}" ${m === v ? "selected" : ""}>${esc(m)}</option>`).join("");
+function bomMarkDups(){
+  const v = $("bomLink") ? $("bomLink").value : "";
+  bom.rows.forEach(r => {
+    const was = r.dup;
+    r.dup = !!v && parts.some(p => norm(p.name) === norm(r.name) && (v.startsWith("m:") ? p.machineNo === v.slice(2) : (isSpare(p) && p.customerId === v.slice(2))));
+    if (r.dup && !was) r.on = false;
+  });
+}
+function openBomModal(){
+  $("modalBox").classList.add("wide");
+  openModal(`<h3>📥 استيراد أجزاء من BOM — <span dir="ltr">${esc(bom.file)}</span></h3>
+    <div class="muted">لقيت <b>${bom.rows.length}</b> جزء، منهم <b>${bom.imgs}</b> بصورة. راجع البيانات وحدد رقم الماكينة والخامة، وبعدين دوس استيراد.</div>
+    <div class="bom-top" style="margin-top:10px">
+      <label>ربط كل الأجزاء بـ *<select id="bomLink">${bomLinkOptions()}</select></label>
+      <div id="bomLinkInfo" class="model-box" style="min-height:0"></div>
+    </div>
+    ${bom.prefix ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="bomStrip" ${bom.strip ? "checked" : ""}> شيل رقم المشروع "<b dir="ltr">${esc(bom.prefix)}</b>" من أول الأسماء</label>` : ""}
+    <div class="bom-bar">
+      <span>الخامة للأجزاء المحددة:</span><select id="bomMatAll">${matOpts("")}</select>
+      <button class="btn small" id="bomMatApply" type="button">تطبيق على المحدد ✔</button>
+      <button class="btn small" id="bomMatEmpty" type="button">تطبيق على اللي من غير خامة بس</button>
+      <span style="flex:1"></span><span id="bomSum"></span>
+    </div>
+    <div class="bom-wrap"><table class="bom-table">
+      <thead><tr><th><input type="checkbox" id="bomAll" title="تحديد الكل"></th><th>صورة</th><th>اسم الجزء</th><th>العدد</th><th>الخامة</th><th></th></tr></thead>
+      <tbody id="bomBody"></tbody></table></div>
+    <div class="modal-actions">
+      <button class="btn primary" id="bomGo">📥 استيراد</button>
+      <button class="btn" id="bomCancel">إلغاء</button>
+    </div>`);
+  renderBomRows();
+  $("bomLink").onchange = () => { bomMarkDups(); renderBomLinkInfo(); renderBomRows(); };
+  if ($("bomStrip")) $("bomStrip").onchange = () => { bom.strip = $("bomStrip").checked; bomNames(); bomMarkDups(); renderBomRows(); };
+  $("bomAll").onchange = () => { bom.rows.forEach(r => r.on = $("bomAll").checked); renderBomRows(); };
+  $("bomMatApply").onclick = () => { const m = $("bomMatAll").value; if (!m) { toast("اختار الخامة الأول"); return; } bom.rows.forEach(r => { if (r.on) r.mat = m; }); renderBomRows(); };
+  $("bomMatEmpty").onclick = () => { const m = $("bomMatAll").value; if (!m) { toast("اختار الخامة الأول"); return; } bom.rows.forEach(r => { if (r.on && !r.mat) r.mat = m; }); renderBomRows(); };
+  $("bomCancel").onclick = closeBom;
+  $("bomGo").onclick = importBom;
+  renderBomLinkInfo();
+}
+function renderBomLinkInfo(){
+  const v = $("bomLink").value, box = $("bomLinkInfo");
+  if (!v) { box.innerHTML = `<span class="muted">${machines.length ? "اختار الماكينة اللي الأجزاء دي تبعها" : "⚠ مفيش ماكينات مسجلة — سجّل الماكينة الأول من صفحة الماكينات"}</span>`; return; }
+  if (v.startsWith("m:")) { const m = findMachine(v.slice(2)); box.innerHTML = `<span><span class="lbl">شكل الماكينة:</span> <b>${esc(m.shape)}</b></span><span><span class="lbl">نظام التعبئة:</span> <b>${esc(m.filling)}</b></span>`; }
+  else box.innerHTML = `${spareTag} 👤 ${esc(custLabel(custById(v.slice(2))))}`;
+}
+function renderBomRows(){
+  $("bomBody").innerHTML = bom.rows.map((r, i) => `<tr class="${r.on ? "" : "off"} ${r.dup ? "dup" : ""}">
+    <td><input type="checkbox" data-bi="${i}" data-bf="on" ${r.on ? "checked" : ""}></td>
+    <td>${r.url ? `<img src="${r.url}" data-bv="${i}" alt="">` : `<div class="nothumb" style="width:44px;height:44px">📦</div>`}</td>
+    <td><input type="text" data-bi="${i}" data-bf="name" value="${esc(r.name)}"></td>
+    <td><input type="number" min="1" step="1" data-bi="${i}" data-bf="qty" value="${r.qty}"></td>
+    <td><select data-bi="${i}" data-bf="mat">${matOpts(r.mat)}</select></td>
+    <td>${r.dup ? `<span class="badge ex" title="فيه جزء بنفس الاسم على نفس الماكينة">متسجل قبل كده</span>` : ""}</td></tr>`).join("");
+  bomSummary();
+}
+function bomSummary(){
+  const on = bom.rows.filter(r => r.on), noMat = on.filter(r => !r.mat).length;
+  $("bomSum").innerHTML = `المحدد: <b>${on.length}</b> من ${bom.rows.length}${noMat ? ` — <span class="late">${noMat} من غير خامة</span>` : ""}`;
+  $("bomGo").textContent = `📥 استيراد ${on.length} جزء`;
+  $("bomAll").checked = on.length === bom.rows.length;
+}
+$("modalBox").addEventListener("change", e => {
+  const t = e.target.closest("[data-bf]"); if (!t || !bom) return;
+  const r = bom.rows[+t.dataset.bi], f = t.dataset.bf;
+  if (f === "on") { r.on = t.checked; t.closest("tr").classList.toggle("off", !r.on); }
+  else if (f === "qty") r.qty = Math.max(1, parseInt(t.value, 10) || 1);
+  else if (f === "name") r.name = t.value.trim();
+  else if (f === "mat") r.mat = t.value;
+  bomSummary();
+});
+$("modalBox").addEventListener("click", e => { const t = e.target.closest("[data-bv]"); if (t && bom) openViewer(bom.rows[+t.dataset.bv].img, bom.rows[+t.dataset.bv].name); });
+function closeBom(){
+  if (bom) bom.rows.forEach(r => r.url && URL.revokeObjectURL(r.url));
+  bom = null; $("modalBox").classList.remove("wide"); closeModal();
+}
+async function importBom(){
+  const v = $("bomLink").value;
+  if (!v) { toast("اختار رقم الماكينة الأول"); $("bomLink").focus(); return; }
+  const sel = bom.rows.filter(r => r.on && r.name);
+  if (!sel.length) { toast("مفيش أجزاء محددة"); return; }
+  const noMat = sel.filter(r => !r.mat).length;
+  if (noMat && !confirm(`فيه ${noMat} جزء من غير خامة.\nتستوردهم كده وتكمّل الخامة بعدين من ✏ تعديل؟`)) return;
+  const m = v.startsWith("m:") ? findMachine(v.slice(2)) : null, cid = v.startsWith("c:") ? v.slice(2) : null;
+  const now = Date.now(), note = "من BOM: " + bom.file;
+  await new Promise((res, rej) => {
+    const tx = db.transaction("parts", "readwrite"), st = tx.objectStore("parts");
+    sel.forEach((r, k) => st.put({
+      id: uid() + k, name: r.name, machineNo: m ? m.no : "", shape: m ? m.shape : "", filling: m ? m.filling : "",
+      customerId: cid, material: r.mat, qty: r.qty, notes: note, photo: r.img,
+      route: [], assemblyDate: null, customerDate: null, createdAt: now + k, updatedAt: now
+    }));
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+  closeBom();
+  await reload();
+  toast(`تم استيراد ${sel.length} جزء ✔ — حدد مراحلهم من تاب مراحل التصنيع`);
+}
 
 /* ===================== التاب الثالث: التقارير ===================== */
 $("repSearch").oninput = renderReport;
