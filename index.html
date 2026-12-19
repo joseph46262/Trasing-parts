@@ -102,6 +102,15 @@
   .mode-row{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}
   .mode-row label{flex-direction:row;align-items:flex-start;gap:6px;font-size:13px;color:var(--ink);max-width:420px}
   .mode-row input{width:auto;margin-top:3px}
+  .cloud-state{font-size:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:3px 9px;white-space:nowrap;cursor:pointer}
+  .overlay.login{z-index:48;align-items:center;background:var(--pri)}
+  body.readonly #partForm, body.readonly .bom-card, body.readonly #btnSelMode, body.readonly #btnNewMach, body.readonly #btnImpMach,
+  body.readonly #btnNewCust, body.readonly #btnImpCust, body.readonly [data-act=edit], body.readonly [data-act=del], body.readonly [data-act=next],
+  body.readonly [data-act=deliver], body.readonly [data-act=setqty], body.readonly [data-act=unasm], body.readonly [data-mact], body.readonly [data-cact],
+  body.readonly .route-add, body.readonly [data-ract], body.readonly #btnImport, body.readonly #listsBox .admin-only, body.readonly #btnAdmin{display:none !important}
+  body.readonly .step input{pointer-events:none;background:#f4f5f7}
+  .user-row{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px}
+  .user-row span{flex:1;direction:ltr;text-align:right}
   .bom-card{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
   .modal.wide{max-width:1000px}
   .bom-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:10px}
@@ -263,6 +272,7 @@
 <header>
   <button id="navToggle" aria-label="القائمة">☰</button>
   <h1 id="pageTitle">📦 الأجزاء</h1>
+  <span class="cloud-state" id="cloudState" hidden title="حالة المزامنة"></span>
   <span class="hdr-info" id="lastBackup"></span>
 </header>
 
@@ -484,6 +494,25 @@
       <div class="muted" style="margin-top:6px">أي إضافة أو تعديل أو حذف في القوائم (المراحل، الورش، الخامات، الأشكال، أنظمة التعبئة) محتاج باسورد الأدمن. وضع الأدمن بيتقفل لوحده بعد 15 دقيقة أو لما تخرج من الإعدادات.</div>
     </div>
 
+    <div class="card" id="cloudCard">
+      <h2>☁ المزامنة (Firebase)</h2>
+      <div id="cloudInfo" class="muted"></div>
+      <div class="btn-grid" style="margin-top:8px">
+        <button class="btn" id="cloudSync" type="button">🔄 مزامنة دلوقتي</button>
+        <button class="btn ghost" id="cloudLogout" type="button">🚪 تسجيل خروج</button>
+      </div>
+    </div>
+    <div class="card" id="usersCard" hidden>
+      <h2>👥 مستخدمين البرنامج (للأدمن بس)</h2>
+      <div class="muted">الأول اعمل الحساب (إيميل وباسورد) من Firebase Console ← Authentication ← Users ← Add user، وبعدين ضيف الإيميل هنا وحدد صلاحيته.</div>
+      <div class="add-row">
+        <input id="newUserEmail" type="email" dir="ltr" placeholder="email@example.com">
+        <select id="newUserRole" style="direction:rtl"><option value="editor">✏ يعدّل</option><option value="viewer">👁 يتفرج بس</option></select>
+        <button class="btn primary small" id="addUser" type="button">➕ إضافة</button>
+      </div>
+      <div id="usersList" style="margin-top:8px"></div>
+    </div>
+
     <div class="card">
       <h2>📊 تصدير Excel</h2>
       <div class="btn-grid">
@@ -554,6 +583,14 @@
   </section>
 </main>
 
+<div id="loginBox" class="overlay login" hidden><div class="modal small">
+  <h3>☁ تسجيل الدخول — تتبع أجزاء الورشة</h3>
+  <p class="muted">ادخل بالإيميل والباسورد اللي الأدمن عملهولك في Firebase.</p>
+  <label>الإيميل <input id="lgEmail" type="email" dir="ltr" autocomplete="username"></label>
+  <label style="margin-top:8px">الباسورد <input id="lgPass" type="password" dir="ltr" autocomplete="current-password"></label>
+  <div id="lgErr" class="late" style="margin-top:8px;font-size:13px"></div>
+  <div class="modal-actions"><button class="btn primary" id="lgGo">دخول</button><button class="btn ghost" id="lgOut" hidden>تسجيل خروج</button></div>
+</div></div>
 <div id="modal" class="overlay" hidden><div class="modal" id="modalBox"></div></div>
 <div id="modal2" class="overlay top" hidden><div class="modal small" id="modal2Box"></div></div>
 
@@ -566,7 +603,28 @@
 </div>
 <div id="toast"></div>
 
+<!-- Firebase (لو مفيش نت أول مرة، البرنامج بيشتغل على الجهاز عادي) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
+/* ======================================================================
+   ☁ إعدادات Firebase — الصق هنا الـ firebaseConfig بتاع مشروعك
+   (من Firebase Console ← Project settings ← Your apps ← SDK setup and configuration ← Config)
+   لو سبتها null البرنامج بيشتغل على الجهاز بس زي الأول
+   ====================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAxboyiKipD4xUwftS6W6Fvo4ANf5qpCnI",
+  authDomain: "sp-workshop-tracker.firebaseapp.com",
+  databaseURL: "https://sp-workshop-tracker-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "sp-workshop-tracker",
+  storageBucket: "sp-workshop-tracker.firebasestorage.app",
+  messagingSenderId: "272619325819",
+  appId: "1:272619325819:web:5864b1d2265dd3947bd5de"
+};
+/* إيميل الأدمن: هو بس اللي بيضيف المستخدمين ويحدد مين يعدّل ومين يتفرج */
+const ADMIN_EMAIL = "josephdos46262@gmail.com";
+
 /* ===================== القوائم الثابتة ===================== */
 const SHAPES = ["BD 250","BD 250 Brick","BD 300","BD 400","BD 400 - 4CS","BD CM","Bread Extruder",
   "FSS 250","FSS 300","H 100","H 200","H 300","Modular Convyor SubMachine","Pr 140","RJ 250",
@@ -609,10 +667,19 @@ function openDB(){
 const store = (name, mode="readonly") => db.transaction(name, mode).objectStore(name);
 const pr = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const getAllParts = () => pr(store("parts").getAll());
-const putPart = obj => pr(store("parts","readwrite").put(obj));
-const deletePartDB = id => pr(store("parts","readwrite").delete(id));
+const idbPutPart = obj => pr(store("parts","readwrite").put(obj));
+const idbDelPart = id => pr(store("parts","readwrite").delete(id));
+/* أي حفظ أو حذف بيتعمل على الجهاز الأول، وبعدين بيترفع على Firebase */
+async function putPart(obj){ assertCanWrite(); await idbPutPart(obj); cloudPushPart(obj); }
+async function deletePartDB(id){ assertCanWrite(); await idbDelPart(id); cloudDeletePart(id); }
 const getMeta = key => pr(store("meta").get(key)).then(r => r ? r.value : undefined);
-const putMeta = (key, value) => pr(store("meta","readwrite").put({ key, value }));
+const idbPutMeta = (key, value) => pr(store("meta","readwrite").put({ key, value }));
+const SYNC_META = ["lists", "machines", "customers"];
+async function putMeta(key, value){
+  if (SYNC_META.includes(key)) assertCanWrite();
+  await idbPutMeta(key, value);
+  if (SYNC_META.includes(key)) cloudPushMeta(key, value);
+}
 
 /* ===================== أدوات مساعدة ===================== */
 const $ = id => document.getElementById(id);
@@ -1022,6 +1089,7 @@ $("partForm").onsubmit = async e => {
     qty,
     notes: $("fNotes").value.trim(),
     photo: formPhoto || null,
+    photoRev: formPhoto ? (old && old.photo === formPhoto ? (old.photoRev || 0) : now) : 0,
     route: old ? old.route : [],
     assemblyDate: old ? old.assemblyDate : null,
     customerDate: old ? old.customerDate || null : null,
@@ -1243,6 +1311,7 @@ $("modalBox").addEventListener("click", e => {
 async function applyBulkRoute(){
   if (!bulkSteps.length) { toast("اختار مرحلة واحدة على الأقل"); return; }
   const mode = (document.querySelector('input[name="bulkMode"]:checked') || { value: "replace" }).value;
+  assertCanWrite();
   const sel = parts.filter(p => selected.has(p.id) && !isDone(p));
   const now = Date.now();
   await new Promise((res, rej) => {
@@ -1260,6 +1329,7 @@ async function applyBulkRoute(){
   closeModal();
   setSelMode(false);
   await reload();
+  sel.forEach(p => cloudPushPart(findPart(p.id) || p));
   toast(`تم تحديد المسار لـ ${sel.length} جزء ✔`);
 }
 
@@ -2021,6 +2091,7 @@ async function importBom(){
   if (!v) { toast("اختار رقم الماكينة الأول"); $("bomLink").focus(); return; }
   const sel = bom.rows.filter(r => r.on && r.name);
   if (!sel.length) { toast("مفيش أجزاء محددة"); return; }
+  assertCanWrite();
   const noMat = sel.filter(r => !r.mat).length;
   if (noMat && !confirm(`فيه ${noMat} جزء من غير خامة.\nتستوردهم كده وتكمّل الخامة بعدين من ✏ تعديل؟`)) return;
   const m = v.startsWith("m:") ? findMachine(v.slice(2)) : null, cid = v.startsWith("c:") ? v.slice(2) : null;
@@ -2029,13 +2100,14 @@ async function importBom(){
     const tx = db.transaction("parts", "readwrite"), st = tx.objectStore("parts");
     sel.forEach((r, k) => st.put({
       id: uid() + k, name: r.name, machineNo: m ? m.no : "", shape: m ? m.shape : "", filling: m ? m.filling : "",
-      customerId: cid, material: r.mat, qty: r.qty, notes: note, photo: r.img,
+      customerId: cid, material: r.mat, qty: r.qty, notes: note, photo: r.img, photoRev: r.img ? now : 0,
       route: [], assemblyDate: null, customerDate: null, createdAt: now + k, updatedAt: now
     }));
     tx.oncomplete = res; tx.onerror = () => rej(tx.error);
   });
   closeBom();
   await reload();
+  parts.filter(p => p.createdAt >= now && p.notes === note).forEach(p => cloudPushPart(p));
   toast(`تم استيراد ${sel.length} جزء ✔ — حدد مراحلهم من تاب مراحل التصنيع`);
 }
 
@@ -2316,7 +2388,7 @@ function showLastBackup(){
 $("btnExport").onclick = async () => {
   toast("جاري تجهيز الباك اب...");
   const all = await getAllParts(), out = [];
-  for (const x of all) out.push({ ...x, photo: x.photo ? await blobToDataURL(x.photo) : null });
+  for (const x of all) { const o = { ...x, photo: x.photo ? await blobToDataURL(x.photo) : null }; delete o.syncedAt; out.push(o); }
   const data = { app: "workshop-tracker", version: 5, exportedAt: Date.now(),
     lists: listsData(),
     machines: { items: machines, updatedAt: machinesUpdatedAt },
@@ -2337,7 +2409,9 @@ $("importFile").onchange = async e => {
   for (const r of data.parts) {
     const cur = existing.get(r.id);
     if (cur && cur.updatedAt >= r.updatedAt) { skipped++; continue; }
-    await putPart({ route: [], assemblyDate: null, customerDate: null, ...r, photo: r.photo ? dataURLToBlob(r.photo) : null });
+    const rec = { route: [], assemblyDate: null, customerDate: null, ...r, photo: r.photo ? dataURLToBlob(r.photo) : null };
+    delete rec.syncedAt;
+    await putPart(rec);
     cur ? updated++ : added++;
   }
   let listMsg = "";
@@ -2367,6 +2441,265 @@ $("importFile").onchange = async e => {
 };
 
 /* ===================== تحميل وتشغيل ===================== */
+/* ===================== ☁ المزامنة مع Firebase ===================== */
+const cloud = { enabled: false, user: null, role: null, connected: false, ready: false, pending: 0, lastSync: 0, error: "" };
+const serverParts = new Map();      // آخر نسخة معروفة على السيرفر
+let fbDB = null, fbAuth = null, reloadTimer = null;
+const emailKey = e => String(e || "").trim().toLowerCase().replace(/\./g, ",");
+const canWrite = () => !cloud.enabled || cloud.role !== "viewer";
+class ReadOnlyError extends Error {}
+function assertCanWrite(){
+  if (canWrite()) return;
+  toast("👁 حسابك للعرض بس — التعديل مش متاح");
+  throw new ReadOnlyError("readonly");
+}
+window.addEventListener("unhandledrejection", e => { if (e.reason instanceof ReadOnlyError) e.preventDefault(); });
+const dbRef = path => fbDB.ref("data/" + path);
+function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer = setTimeout(() => reload(), 250); }
+function setCloudState(){
+  const el = $("cloudState");
+  if (!cloud.enabled) { el.hidden = true; renderCloudCard(); return; }
+  el.hidden = false;
+  el.textContent = !cloud.user ? "☁ مش مسجل دخول"
+    : !cloud.connected ? `🔴 أوفلاين${cloud.pending ? ` (${cloud.pending} مستني يترفع)` : ""}`
+    : cloud.pending ? `🟡 بيرفع ${cloud.pending}...` : "🟢 متزامن";
+  renderCloudCard();
+}
+$("cloudState").onclick = () => showPage("settings");
+function renderCloudCard(){
+  const info = $("cloudInfo");
+  if (!cloud.enabled) {
+    info.innerHTML = FIREBASE_CONFIG ? "⚠ مكتبة Firebase ما اتحملتش (غالباً مفيش نت) — البرنامج شغال على الجهاز بس، وهيتصل لوحده لما تفتحه والنت شغال." : "Firebase مش متوصل لسه — البرنامج شغال على الجهاز بس.";
+    $("cloudSync").hidden = $("cloudLogout").hidden = true; $("usersCard").hidden = true; return;
+  }
+  const roleTxt = { admin: "👑 أدمن", editor: "✏ يعدّل", viewer: "👁 يتفرج بس" }[cloud.role] || "—";
+  info.innerHTML = cloud.user ? `الحساب: <b dir="ltr">${esc(cloud.user.email)}</b> — الصلاحية: <b>${roleTxt}</b><br>
+    الحالة: ${$("cloudState").textContent}${cloud.lastSync ? ` — آخر مزامنة: ${new Date(cloud.lastSync).toLocaleTimeString("ar-EG")}` : ""}${cloud.error ? `<br><span class="late">${esc(cloud.error)}</span>` : ""}` : "مش مسجل دخول";
+  $("cloudSync").hidden = $("cloudLogout").hidden = !cloud.user;
+  $("usersCard").hidden = cloud.role !== "admin";
+}
+/* تحويل الجزء لشكل يتخزن على السيرفر (من غير الصورة) */
+function partToCloud(p){
+  const o = { ...p }; delete o.photo; delete o.syncedAt;
+  o.updatedBy = cloud.user ? cloud.user.email : "";
+  return JSON.parse(JSON.stringify(o));
+}
+/* ضغط الصورة للسيرفر (حوالي 50–100 KB) */
+async function cloudImage(blob){
+  const f = await compressImage(blob, 900, 0.72);
+  return await blobToDataURL(f);
+}
+async function cloudPushPart(p){
+  if (!cloud.ready || !canWrite() || !p || !p.id) return;
+  cloud.pending++; setCloudState();
+  try {
+    if (p.photo && !p.photoRev) { p.photoRev = p.updatedAt || Date.now(); await idbPutPart(p); }
+    const sp = serverParts.get(p.id);
+    if (p.photo && (!sp || sp.photoRev !== p.photoRev)) await dbRef("photos/" + p.id).set(await cloudImage(p.photo));
+    if (!p.photo && sp && sp.photoRev) await dbRef("photos/" + p.id).remove();
+    const data = partToCloud(p);
+    await dbRef("parts/" + p.id).set(data);
+    serverParts.set(p.id, data);
+    const cur = await pr(store("parts").get(p.id));
+    if (cur && cur.updatedAt === p.updatedAt) { cur.syncedAt = p.updatedAt; await idbPutPart(cur); }
+    cloud.lastSync = Date.now(); cloud.error = "";
+  } catch (err) { cloud.error = "خطأ في الرفع: " + err.message; toast("⚠ ما اترفعش على Firebase: " + err.message); }
+  cloud.pending--; setCloudState();
+}
+async function pendingDeletes(){ return (await getMeta("pendingDeletes")) || []; }
+async function cloudDeletePart(id){
+  const pd = await pendingDeletes(); if (!pd.includes(id)) { pd.push(id); await idbPutMeta("pendingDeletes", pd); }
+  if (!cloud.ready || !canWrite()) return;
+  cloud.pending++; setCloudState();
+  try {
+    await dbRef("photos/" + id).remove(); await dbRef("parts/" + id).remove();
+    serverParts.delete(id);
+    await idbPutMeta("pendingDeletes", (await pendingDeletes()).filter(x => x !== id));
+    cloud.lastSync = Date.now();
+  } catch (err) { cloud.error = "خطأ في الحذف: " + err.message; }
+  cloud.pending--; setCloudState();
+}
+async function cloudPushMeta(key, value){
+  if (!cloud.ready || !canWrite()) return;
+  cloud.pending++; setCloudState();
+  try { await dbRef("meta/" + key).set(JSON.parse(JSON.stringify(value))); cloud.lastSync = Date.now(); }
+  catch (err) { cloud.error = "خطأ في رفع القوائم: " + err.message; }
+  cloud.pending--; setCloudState();
+}
+/* تطبيق القوائم الجاية من السيرفر على الجهاز */
+async function applyMeta(key, v){
+  if (!v) return;
+  if (key === "lists") {
+    if ((v.updatedAt || 0) <= listsUpdatedAt) return;
+    stages = v.stages || []; shops = v.shops || []; shapesList = v.shapes || [...SHAPES];
+    fillingsList = v.fillings || [...FILLINGS]; materialsList = v.materials || [...DEFAULT_MATERIALS]; listsUpdatedAt = v.updatedAt;
+    await idbPutMeta("lists", listsData()); refreshModelSelects(); renderLists();
+  } else if (key === "machines") {
+    if ((v.updatedAt || 0) <= machinesUpdatedAt) return;
+    machines = v.items || []; machinesUpdatedAt = v.updatedAt;
+    await idbPutMeta("machines", { items: machines, updatedAt: machinesUpdatedAt });
+  } else if (key === "customers") {
+    if ((v.updatedAt || 0) <= customersUpdatedAt) return;
+    customers = v.items || []; customersUpdatedAt = v.updatedAt;
+    await idbPutMeta("customers", { items: customers, updatedAt: customersUpdatedAt });
+  }
+  scheduleReload();
+}
+const localMeta = key => key === "lists" ? listsData() : key === "machines" ? { items: machines, updatedAt: machinesUpdatedAt } : { items: customers, updatedAt: customersUpdatedAt };
+/* جزء جاي من السيرفر */
+const photoQueue = new Set();
+async function applyServerPart(id, s){
+  serverParts.set(id, s);
+  const l = await pr(store("parts").get(id));
+  if (l && (l.updatedAt || 0) >= (s.updatedAt || 0)) {
+    if (l.updatedAt === s.updatedAt && l.syncedAt !== s.updatedAt) { l.syncedAt = s.updatedAt; await idbPutPart(l); }
+    if (s.photoRev && (!l.photo || l.photoRev !== s.photoRev) && l.updatedAt === s.updatedAt) queuePhoto(id);
+    return false;
+  }
+  const keepPhoto = l && l.photo && l.photoRev === s.photoRev ? l.photo : null;
+  await idbPutPart({ route: [], assemblyDate: null, customerDate: null, ...s, photo: keepPhoto, syncedAt: s.updatedAt });
+  if (s.photoRev && !keepPhoto) queuePhoto(id);
+  return true;
+}
+function queuePhoto(id){ photoQueue.add(id); if (!queuePhoto.running) runPhotoQueue(); }
+async function runPhotoQueue(){
+  queuePhoto.running = true;
+  while (photoQueue.size) {
+    const batch = [...photoQueue].slice(0, 6); batch.forEach(id => photoQueue.delete(id));
+    await Promise.all(batch.map(async id => {
+      try {
+        const url = (await dbRef("photos/" + id).get()).val(); if (!url) return;
+        const l = await pr(store("parts").get(id)); if (!l) return;
+        const sp = serverParts.get(id);
+        l.photo = dataURLToBlob(url); if (sp) l.photoRev = sp.photoRev;
+        await idbPutPart(l);
+      } catch (e) { /* هيتجاب في المزامنة الجاية */ }
+    }));
+    scheduleReload();
+  }
+  queuePhoto.running = false;
+}
+/* مزامنة كاملة: الأحدث يكسب، والحاجات اللي اتعملت أوفلاين بتترفع */
+async function fullSync(){
+  if (!cloud.ready) return;
+  cloud.pending++; setCloudState();
+  try {
+    const writer = canWrite();
+    // القوائم
+    for (const key of SYNC_META) {
+      const sv = (await dbRef("meta/" + key).get()).val(), lv = localMeta(key);
+      if (sv && (sv.updatedAt || 0) > (lv.updatedAt || 0)) await applyMeta(key, sv);
+      else if (writer && (!sv || (lv.updatedAt || 0) > (sv.updatedAt || 0))) await cloudPushMeta(key, lv);
+    }
+    // الأجزاء
+    const server = (await dbRef("parts").get()).val() || {};
+    const local = new Map((await getAllParts()).map(p => [p.id, p]));
+    const pd = await pendingDeletes();
+    for (const [id, s] of Object.entries(server)) {
+      if (pd.includes(id)) { if (writer) await cloudDeletePart(id); continue; }
+      await applyServerPart(id, s);
+    }
+    for (const [id, l] of local) {
+      const s = server[id];
+      if (!s) {
+        if (l.syncedAt) await idbDelPart(id);              // اتحذف من جهاز تاني
+        else if (writer) await cloudPushPart(l);           // جديد من الجهاز ده
+      } else if ((l.updatedAt || 0) > (s.updatedAt || 0) && writer) await cloudPushPart(l);
+    }
+    for (const id of pd) if (!server[id]) await idbPutMeta("pendingDeletes", (await pendingDeletes()).filter(x => x !== id));
+    cloud.lastSync = Date.now(); cloud.error = "";
+  } catch (err) { cloud.error = "خطأ في المزامنة: " + err.message; toast("⚠ " + cloud.error); }
+  cloud.pending--; setCloudState();
+  await reload();
+}
+let listenersOn = false;
+function attachListeners(){
+  if (listenersOn) return; listenersOn = true;
+  const pr_ = dbRef("parts");
+  pr_.on("child_added", async snap => { if (await applyServerPart(snap.key, snap.val())) scheduleReload(); });
+  pr_.on("child_changed", async snap => { if (await applyServerPart(snap.key, snap.val())) scheduleReload(); });
+  pr_.on("child_removed", async snap => { serverParts.delete(snap.key); const l = await pr(store("parts").get(snap.key)); if (l && l.syncedAt) { await idbDelPart(snap.key); scheduleReload(); } });
+  for (const key of SYNC_META) dbRef("meta/" + key).on("value", snap => applyMeta(key, snap.val()));
+  fbDB.ref(".info/connected").on("value", snap => {
+    const was = cloud.connected; cloud.connected = !!snap.val(); setCloudState();
+    if (cloud.connected && !was && cloud.ready) fullSync();      // رجع النت → ارفع اللي اتعمل أوفلاين
+  });
+}
+function detachListeners(){
+  if (!listenersOn) return; listenersOn = false;
+  dbRef("parts").off(); for (const key of SYNC_META) dbRef("meta/" + key).off(); fbDB.ref(".info/connected").off();
+}
+/* تسجيل الدخول والصلاحيات */
+function showLogin(msg, signedIn){
+  $("loginBox").hidden = false; $("lgErr").textContent = msg || "";
+  $("lgOut").hidden = !signedIn; $("lgGo").hidden = !!signedIn;
+  $("lgEmail").disabled = $("lgPass").disabled = !!signedIn;
+}
+$("lgGo").onclick = async () => {
+  const email = $("lgEmail").value.trim(), pass = $("lgPass").value;
+  if (!email || !pass) { $("lgErr").textContent = "اكتب الإيميل والباسورد"; return; }
+  $("lgGo").disabled = true; $("lgErr").textContent = "جاري الدخول...";
+  try { await fbAuth.signInWithEmailAndPassword(email, pass); }
+  catch (err) {
+    const m = { "auth/invalid-credential": "الإيميل أو الباسورد غلط", "auth/wrong-password": "الباسورد غلط", "auth/user-not-found": "الإيميل ده مش متسجل", "auth/invalid-email": "الإيميل مكتوب غلط", "auth/too-many-requests": "محاولات كتير — استنى شوية وجرب تاني", "auth/network-request-failed": "مفيش نت — اتأكد من الاتصال" }[err.code];
+    $("lgErr").textContent = m || err.message;
+  }
+  $("lgGo").disabled = false;
+};
+$("lgPass").onkeydown = e => { if (e.key === "Enter") $("lgGo").click(); };
+$("lgOut").onclick = () => fbAuth.signOut();
+$("cloudLogout").onclick = async () => { if (confirm("تسجيل خروج من الحساب؟\n(الداتا اللي على الجهاز بتفضل، وأي حاجة لسه ما اترفعتش هترفع لما تدخل تاني)")) await fbAuth.signOut(); };
+$("cloudSync").onclick = () => fullSync();
+async function onUser(u){
+  detachListeners(); cloud.ready = false; cloud.user = u; cloud.role = null; serverParts.clear();
+  document.body.classList.remove("readonly");
+  if (!u) { setCloudState(); showLogin(""); return; }
+  try {
+    if (u.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) cloud.role = "admin";
+    else cloud.role = (await fbDB.ref("users/" + emailKey(u.email)).get()).val();
+  } catch (err) { showLogin("مش قادر أوصل لـ Firebase: " + err.message, true); return; }
+  if (!["admin", "editor", "viewer"].includes(cloud.role)) {
+    cloud.role = null; setCloudState();
+    showLogin(`الحساب ${u.email} مش متضاف للبرنامج — كلم الأدمن يضيفه من الإعدادات.`, true); return;
+  }
+  $("loginBox").hidden = true;
+  document.body.classList.toggle("readonly", cloud.role === "viewer");
+  cloud.ready = true; setCloudState();
+  attachListeners();
+  if (cloud.role === "admin") watchUsers();
+  await fullSync();
+  toast(`☁ أهلاً — ${u.email}`);
+}
+/* إدارة المستخدمين (الأدمن) */
+function watchUsers(){
+  fbDB.ref("users").on("value", snap => {
+    const v = snap.val() || {};
+    $("usersList").innerHTML = Object.entries(v).map(([k, r]) => `<div class="user-row"><span>${esc(k.replace(/,/g, "."))}</span>
+      <select data-urole="${esc(k)}" style="width:auto;direction:rtl"><option value="editor" ${r === "editor" ? "selected" : ""}>✏ يعدّل</option><option value="viewer" ${r === "viewer" ? "selected" : ""}>👁 يتفرج بس</option></select>
+      <button class="btn icon danger" data-udel="${esc(k)}">🗑</button></div>`).join("") || `<div class="muted">لسه مفيش مستخدمين غيرك</div>`;
+  });
+}
+$("addUser").onclick = async () => {
+  const e = $("newUserEmail").value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { toast("اكتب إيميل صحيح"); return; }
+  try { await fbDB.ref("users/" + emailKey(e)).set($("newUserRole").value); $("newUserEmail").value = ""; toast("تمت الإضافة ✔"); }
+  catch (err) { toast("⚠ " + err.message); }
+};
+$("usersList").addEventListener("change", async e => { const t = e.target.closest("[data-urole]"); if (t) await fbDB.ref("users/" + t.dataset.urole).set(t.value); });
+$("usersList").addEventListener("click", async e => {
+  const t = e.target.closest("[data-udel]"); if (!t) return;
+  if (confirm(`إلغاء صلاحية ${t.dataset.udel.replace(/,/g, ".")}؟`)) await fbDB.ref("users/" + t.dataset.udel).remove();
+});
+function cloudInit(){
+  if (!FIREBASE_CONFIG || typeof firebase === "undefined") { cloud.enabled = false; setCloudState(); return; }
+  try {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    fbAuth = firebase.auth(); fbDB = firebase.database();
+    cloud.enabled = true; setCloudState();
+    fbAuth.onAuthStateChanged(onUser);
+  } catch (err) { cloud.enabled = false; cloud.error = err.message; setCloudState(); }
+}
+
 async function reload(){
   parts = (await getAllParts()).map(p => ({ route: [], assemblyDate: null, customerDate: null, ...p }));
   parts.sort((a, b) => b.createdAt - a.createdAt);
@@ -2414,6 +2747,7 @@ async function reload(){
     renderLists(); showLastBackup(); updateModelBox();
     await reload();
   } catch (err) { alert("خطأ في فتح قاعدة البيانات: " + err.message); }
+  cloudInit();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
 </script>
