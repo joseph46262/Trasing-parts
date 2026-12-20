@@ -109,6 +109,21 @@
   body.readonly [data-act=deliver], body.readonly [data-act=setqty], body.readonly [data-act=unasm], body.readonly [data-mact], body.readonly [data-cact],
   body.readonly .route-add, body.readonly [data-ract], body.readonly #btnImport, body.readonly #listsBox .admin-only, body.readonly #btnAdmin{display:none !important}
   body.readonly .step input{pointer-events:none;background:#f4f5f7}
+  .admin-nav{display:none !important}
+  body.is-admin .admin-nav{display:flex !important}
+  .log-table{font-size:13px}
+  .log-table td{vertical-align:top}
+  .log-table .when{white-space:nowrap;direction:ltr;text-align:right;color:var(--muted);font-size:12px}
+  .log-table .who{white-space:nowrap;font-weight:600}
+  .log-table .det{font-size:12px;color:#3d4556}
+  .lbadge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#eef1f5;white-space:nowrap}
+  .lbadge.a-part_add{background:#e2f4ea;color:var(--ok)} .lbadge.a-part_del{background:#fdeceb;color:var(--danger)}
+  .lbadge.a-stage_done{background:#e3edf9;color:var(--pri2)} .lbadge.a-deliver_asm,.lbadge.a-deliver_cust{background:#efe9f8;color:var(--asm)}
+  .lbadge.a-undo{background:#fdf0e1;color:var(--ex)} .lbadge.a-lists{background:#fff6dc;color:#8a6d00}
+  @media (max-width:700px){
+    .log-table tr{grid-template-columns:1fr !important}
+    .log-table td.when::before{content:"🕒 "}
+  }
   .non-admin-note{display:none}
   body.not-admin .non-admin-note{display:block;margin-bottom:6px}
   body.not-admin .admin-card, body.not-admin #listsBox .admin-only, body.not-admin #btnAdmin, body.not-admin #btnLock,
@@ -312,6 +327,7 @@
       </div>
     </div>
     <button class="nav-item" data-page="settings">⚙ الإعدادات</button>
+    <button class="nav-item admin-nav" data-page="log">🕒 سجل العمليات</button>
   </nav>
   <div class="sb-foot">📌 التثبيت بيخلي القائمة ظاهرة جنب الشاشة على الكمبيوتر</div>
 </aside>
@@ -487,6 +503,33 @@
       <div id="repBody"></div>
     </div>
     <div class="card empty" id="repHint">👆 اختار تقرير من الأزرار</div>
+  </section>
+
+  <!-- ================= سجل العمليات (للأدمن) ================= -->
+  <section id="tab-log" class="tab">
+    <div class="card">
+      <div class="toolbar">
+        <input id="logSearch" placeholder="🔍 بحث باسم الجزء أو الماكينة أو التفاصيل...">
+        <select id="logUser"><option value="">كل المستخدمين</option></select>
+        <select id="logAction"><option value="">كل العمليات</option></select>
+      </div>
+      <div class="toolbar">
+        <label class="chk">من <input type="date" id="logFrom"></label>
+        <label class="chk">إلى <input type="date" id="logTo"></label>
+        <button class="btn small" id="logToday" type="button">النهارده</button>
+        <button class="btn small" id="logWeek" type="button">آخر 7 أيام</button>
+        <button class="btn small ghost" id="logClearF" type="button">مسح الفلاتر</button>
+        <span style="flex:1"></span>
+        <button class="btn small" id="logXls" type="button">📊 Excel</button>
+        <button class="btn small danger" id="logPurge" type="button">🗑 مسح السجل</button>
+      </div>
+      <div id="logStats" class="stats"></div>
+      <div id="logCount" class="count"></div>
+      <div class="table-wrap"><table class="rtable log-table">
+        <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>الجزء / العنصر</th><th>التفاصيل</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table></div>
+    </div>
   </section>
 
   <!-- ================= التاب الرابع: الإعدادات ================= -->
@@ -889,7 +932,7 @@ async function savePart(p){
 const findPart = id => parts.find(p => p.id === id);
 
 /* ===================== القائمة الجانبية والتنقل ===================== */
-const PAGES = { machines: "📦 الأجزاء — أرقام الماكينات", parts: "📦 الأجزاء — تسجيل الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات" };
+const PAGES = { machines: "📦 الأجزاء — أرقام الماكينات", parts: "📦 الأجزاء — تسجيل الأجزاء", flow: "🛠 مراحل التصنيع", reports: "📊 التقارير", settings: "⚙ الإعدادات", log: "🕒 سجل العمليات" };
 const REPS = { status: "📍 موقف الأجزاء", stages: "🏭 حسب المرحلة", shops: "🚚 الورش الخارجية", store: "📦 المخزن التام", asm: "✅ صالة التجميع", cust: "🤝 تسليم للعميل", short: "🔻 أجزاء ناقصة العدد", over: "🔺 أجزاء زيادة في العدد" };
 let currentPage = "parts";
 let pinned = localStorage.getItem("navPinned") === "1";
@@ -912,6 +955,7 @@ function showPage(pg, keepNav){
   document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + pg));
   if (pg === "reports") $("repGroup").classList.add("open");
   if (pg === "machines" || pg === "parts") $("partsGroup").classList.add("open");
+  if (pg === "log") renderLog();
   updateNavActive();
   if (!keepNav && !(pinned && wide())) setNav(false);
   window.scrollTo({ top: 0 });
@@ -2448,6 +2492,131 @@ $("importFile").onchange = async e => {
 };
 
 /* ===================== تحميل وتشغيل ===================== */
+/* ===================== 🕒 سجل العمليات ===================== */
+const LOG_ACTIONS = {
+  part_add: "➕ إضافة جزء", part_edit: "✏ تعديل جزء", route_set: "🛠 تحديد / تعديل المسار", stage_done: "▶ إنهاء مرحلة",
+  qty: "🔢 تحديث العدد", deliver_asm: "🏭 تسليم لصالة التجميع", deliver_cust: "🤝 تسليم للعميل", undo: "↩ إرجاع / تراجع",
+  part_del: "🗑 حذف جزء", machine: "🏷 الماكينات", customer: "👥 العملاء", lists: "📋 القوائم"
+};
+const serverMeta = {};
+let logEntries = [], logOn = false, logRenderTimer = null;
+const partTarget = p => p ? `${p.name || ""}${p.machineNo ? " — #" + p.machineNo : (p.customerId && custById(p.customerId) ? " — 👤 " + custById(p.customerId).name : "")}` : "";
+/* بيقارن نسخة السيرفر القديمة بالجديدة ويطلّع وصف بالعربي لكل تغيير */
+function describePart(o, n){
+  const out = [], need = n.qty || 1, add = (a, d) => out.push({ a, d });
+  if (!o) { add("part_add", `${need} قطعة${n.material ? " — " + n.material : ""}${n.notes && n.notes.startsWith("من BOM") ? " — " + n.notes : ""}`); }
+  else {
+    const ch = [];
+    if (o.name !== n.name) ch.push(`الاسم: ${o.name} ← ${n.name}`);
+    if ((o.material || "") !== (n.material || "")) ch.push(`الخامة: ${o.material || "—"} ← ${n.material || "—"}`);
+    if ((o.qty || 1) !== need) ch.push(`العدد المطلوب: ${o.qty || 1} ← ${need}`);
+    if ((o.machineNo || "") !== (n.machineNo || "") || (o.customerId || "") !== (n.customerId || "")) ch.push(`الربط: ${o.machineNo || "عميل"} ← ${n.machineNo || "عميل"}`);
+    if ((o.notes || "") !== (n.notes || "")) ch.push("الملاحظات");
+    if ((o.photoRev || 0) !== (n.photoRev || 0)) ch.push(n.photoRev ? "الصورة" : "حذف الصورة");
+    if (ch.length) add("part_edit", ch.join(" — "));
+  }
+  const or = (o && o.route) || [], nr = n.route || [], om = new Map(or.map(s => [s.id, s])), nm = new Map(nr.map(s => [s.id, s]));
+  const added = nr.filter(s => !om.has(s.id)), removed = or.filter(s => !nm.has(s.id));
+  if (added.length || removed.length) {
+    if (!or.length) add("route_set", "المسار: " + nr.map(s => s.label).join(" ← "));
+    else add("route_set", [added.length ? "إضافة: " + added.map(s => s.label).join("، ") : "", removed.length ? "حذف: " + removed.map(s => s.label).join("، ") : ""].filter(Boolean).join(" — "));
+  }
+  nr.forEach((s, i) => {
+    const os = om.get(s.id);
+    if (s.end && (!os || !os.end)) {
+      const nx = nr[i + 1];
+      add("stage_done", `${s.label} — ${s.type === "ex" ? "المستلم" : "المكتمل"} ${s.qty || 0}/${need} — ${fmt(s.end)}${nx ? " ← " + nx.label : ""}`);
+    } else if (!s.end && os && os.end) add("undo", `تراجع عن إنهاء: ${s.label}`);
+    else if (os && (os.qty || 0) !== (s.qty || 0) && !(os.start === "" && s.start)) add("qty", `${s.label}: ${os.qty || 0} ← ${s.qty || 0} من ${need}`);
+    else if (os && os.end && s.end && (os.end !== s.end || os.start !== s.start)) add("route_set", `تعديل تواريخ: ${s.label}`);
+  });
+  if (n.assemblyDate && !(o && o.assemblyDate)) add("deliver_asm", `بتاريخ ${fmt(n.assemblyDate)}`);
+  if (n.customerDate && !(o && o.customerDate)) add("deliver_cust", `بتاريخ ${fmt(n.customerDate)}`);
+  if (o && o.assemblyDate && !n.assemblyDate) add("undo", "إرجاع من صالة التجميع");
+  if (o && o.customerDate && !n.customerDate) add("undo", "إرجاع من التسليم للعميل");
+  return out;
+}
+function describeMeta(key, o, n){
+  if (!o) return [];
+  const out = [];
+  if (key === "machines" || key === "customers") {
+    const idf = key === "machines" ? (x => x.no) : (x => x.id), lab = key === "machines" ? (x => `${x.no} (${x.shape} / ${x.filling})`) : (x => custLabel(x) + (x.phone ? " — " + x.phone : ""));
+    const om = new Map((o.items || []).map(x => [idf(x), x])), nm = new Map((n.items || []).map(x => [idf(x), x]));
+    const add = [...nm.keys()].filter(k => !om.has(k)), del = [...om.keys()].filter(k => !nm.has(k));
+    const chg = [...nm.keys()].filter(k => om.has(k) && JSON.stringify(om.get(k)) !== JSON.stringify(nm.get(k)));
+    const a = key === "machines" ? "machine" : "customer";
+    if (add.length) out.push({ a, target: add.length === 1 ? lab(nm.get(add[0])) : `${add.length} ${key === "machines" ? "ماكينة" : "عميل"}`, d: "إضافة" + (add.length > 1 ? ": " + add.slice(0, 15).map(k => key === "machines" ? k : nm.get(k).name).join("، ") : "") });
+    if (chg.length) out.push({ a, target: chg.length === 1 ? lab(nm.get(chg[0])) : `${chg.length} ${key === "machines" ? "ماكينة" : "عميل"}`, d: "تعديل" + (chg.length === 1 ? ` (كان: ${lab(om.get(chg[0]))})` : "") });
+    if (del.length) out.push({ a, target: del.map(k => lab(om.get(k))).slice(0, 10).join("، "), d: "حذف" });
+  } else if (key === "lists") {
+    const parts_ = [];
+    const cmp = (name, oa, na, f) => {
+      const os = new Set((oa || []).map(f)), ns = new Set((na || []).map(f));
+      const ad = [...ns].filter(x => !os.has(x)), de = [...os].filter(x => !ns.has(x));
+      if (ad.length) parts_.push(`${name} + ${ad.join("، ")}`);
+      if (de.length) parts_.push(`${name} − ${de.join("، ")}`);
+      if (!ad.length && !de.length && JSON.stringify(oa) !== JSON.stringify(na)) parts_.push(`${name}: تغيير الترتيب/الإعداد`);
+    };
+    cmp("المراحل", o.stages, n.stages, stageLabel); cmp("الورش الخارجية", o.shops, n.shops, x => x.name);
+    cmp("الخامات", o.materials, n.materials, x => x); cmp("أشكال الماكينات", o.shapes, n.shapes, x => x); cmp("أنظمة التعبئة", o.fillings, n.fillings, x => x);
+    if (parts_.length) out.push({ a: "lists", target: "القوائم", d: parts_.join(" — ") });
+  }
+  return out;
+}
+function writeLog(entries, target, t){
+  if (!cloud.ready || !entries.length || !cloud.user) return;
+  const by = cloud.user.email;
+  for (const e of entries) fbDB.ref("log").push({ t: t || Date.now(), by, a: e.a, target: e.target || target || "", d: e.d || "" }).catch(() => {});
+}
+/* ----- صفحة السجل ----- */
+function attachLog(){
+  if (logOn || cloud.role !== "admin") return; logOn = true; logEntries = [];
+  const r = fbDB.ref("log").limitToLast(5000);
+  r.on("child_added", snap => { logEntries.push({ id: snap.key, ...snap.val() }); scheduleLogRender(); });
+  r.on("child_removed", snap => { logEntries = logEntries.filter(e => e.id !== snap.key); scheduleLogRender(); });
+}
+function detachLog(){ if (!logOn) return; logOn = false; fbDB.ref("log").off(); logEntries = []; }
+function scheduleLogRender(){ if (currentPage !== "log") return; clearTimeout(logRenderTimer); logRenderTimer = setTimeout(renderLog, 200); }
+const userName = e => (e || "").split("@")[0];
+function fmtTime(t){ const d = new Date(t), h = d.getHours(); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(h % 12 || 12)}:${pad(d.getMinutes())} ${h < 12 ? "ص" : "م"}`; }
+const dayStr = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+function logFiltered(){
+  const q = norm($("logSearch").value), u = $("logUser").value, a = $("logAction").value, f = $("logFrom").value, to = $("logTo").value;
+  return logEntries.filter(e => (!u || e.by === u) && (!a || e.a === a) && (!f || dayStr(e.t) >= f) && (!to || dayStr(e.t) <= to) &&
+    (!q || norm([e.target, e.d, e.by, LOG_ACTIONS[e.a]].join(" ")).includes(q))).sort((x, y) => (y.t - x.t) || (y.id < x.id ? -1 : y.id > x.id ? 1 : 0));
+}
+function renderLog(){
+  if (!cloud.enabled || cloud.role !== "admin") { $("logBody").innerHTML = `<tr><td colspan="5" class="empty">السجل متاح للأدمن بس بعد تسجيل الدخول على Firebase</td></tr>`; return; }
+  const users = [...new Set(logEntries.map(e => e.by))].sort(), su = $("logUser"), cu = su.value;
+  su.innerHTML = `<option value="">كل المستخدمين</option>` + users.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join(""); su.value = users.includes(cu) ? cu : "";
+  const sa = $("logAction"), ca = sa.value;
+  sa.innerHTML = `<option value="">كل العمليات</option>` + Object.entries(LOG_ACTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""); sa.value = ca;
+  const rows = logFiltered();
+  const byUser = {}; rows.forEach(e => byUser[e.by] = (byUser[e.by] || 0) + 1);
+  $("logStats").innerHTML = Object.entries(byUser).sort((a, b) => b[1] - a[1]).map(([u, n]) => `<div class="stat"><b>${n}</b><span dir="ltr">${esc(userName(u))}</span></div>`).join("");
+  $("logCount").textContent = `عدد العمليات: ${rows.length}${rows.length > 500 ? " (معروض آخر 500 — استخدم الفلاتر أو Excel للباقي)" : ""}`;
+  $("logBody").innerHTML = rows.slice(0, 500).map(e => `<tr>
+    <td class="when">${fmtTime(e.t)}</td><td class="who" dir="ltr" title="${esc(e.by)}">${esc(userName(e.by))}</td>
+    <td><span class="lbadge a-${esc(e.a)}">${LOG_ACTIONS[e.a] || esc(e.a)}</span></td>
+    <td>${esc(e.target)}</td><td class="det">${esc(e.d)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">لا توجد عمليات</td></tr>`;
+}
+["logSearch"].forEach(id => $(id).oninput = renderLog);
+["logUser", "logAction", "logFrom", "logTo"].forEach(id => $(id).onchange = renderLog);
+$("logToday").onclick = () => { $("logFrom").value = $("logTo").value = today(); renderLog(); };
+$("logWeek").onclick = () => { const d = new Date(Date.now() - 6 * 864e5); $("logFrom").value = dayStr(d); $("logTo").value = today(); renderLog(); };
+$("logClearF").onclick = () => { ["logSearch", "logFrom", "logTo"].forEach(id => $(id).value = ""); $("logUser").value = $("logAction").value = ""; renderLog(); };
+$("logXls").onclick = () => saveXlsx([{ name: "سجل العمليات", header: ["الوقت", "المستخدم", "العملية", "الجزء / العنصر", "التفاصيل"],
+  rows: logFiltered().map(e => [fmtTime(e.t), e.by, (LOG_ACTIONS[e.a] || e.a).replace(/^\S+\s/, ""), e.target, e.d]) }], "سجل_العمليات");
+$("logPurge").onclick = async () => {
+  if (cloud.role !== "admin") return;
+  const old = logEntries.filter(e => e.t < Date.now() - 90 * 864e5);
+  const choice = old.length && confirm(`مسح العمليات الأقدم من 3 شهور (${old.length} عملية)؟\n\nاضغط "إلغاء" لو عايز تمسح السجل كله.`);
+  try {
+    if (choice) { for (const e of old) await fbDB.ref("log/" + e.id).remove(); toast(`اتمسح ${old.length} عملية`); }
+    else if (confirm(`⚠ مسح السجل كله (${logEntries.length} عملية)؟ مش هينفع ترجّعه.`)) { await fbDB.ref("log").remove(); logEntries = []; renderLog(); toast("اتمسح السجل"); }
+  } catch (err) { toast("⚠ " + err.message); }
+};
+
 /* ===================== ☁ المزامنة مع Firebase ===================== */
 const cloud = { enabled: false, user: null, role: null, connected: false, ready: false, pending: 0, lastSync: 0, error: "" };
 const serverParts = new Map();      // آخر نسخة معروفة على السيرفر
@@ -2505,6 +2674,7 @@ async function cloudPushPart(p){
     if (!p.photo && sp && sp.photoRev) await dbRef("photos/" + p.id).remove();
     const data = partToCloud(p);
     await dbRef("parts/" + p.id).set(data);
+    writeLog(describePart(sp, data), partTarget(data), p.updatedAt);
     serverParts.set(p.id, data);
     const cur = await pr(store("parts").get(p.id));
     if (cur && cur.updatedAt === p.updatedAt) { cur.syncedAt = p.updatedAt; await idbPutPart(cur); }
@@ -2518,7 +2688,9 @@ async function cloudDeletePart(id){
   if (!cloud.ready || !canWrite()) return;
   cloud.pending++; setCloudState();
   try {
+    const old = serverParts.get(id);
     await dbRef("photos/" + id).remove(); await dbRef("parts/" + id).remove();
+    if (old) writeLog([{ a: "part_del", d: `${old.qty || 1} قطعة${old.material ? " — " + old.material : ""}` }], partTarget(old));
     serverParts.delete(id);
     await idbPutMeta("pendingDeletes", (await pendingDeletes()).filter(x => x !== id));
     cloud.lastSync = Date.now();
@@ -2529,13 +2701,19 @@ async function cloudPushMeta(key, value){
   if (!cloud.ready || !canWrite()) return;
   if (key === "lists" && cloud.role !== "admin") return;     // القوائم يعدّلها الأدمن بس
   cloud.pending++; setCloudState();
-  try { await dbRef("meta/" + key).set(JSON.parse(JSON.stringify(value))); cloud.lastSync = Date.now(); }
+  try {
+    const v = JSON.parse(JSON.stringify(value));
+    await dbRef("meta/" + key).set(v);
+    writeLog(describeMeta(key, serverMeta[key], v));
+    serverMeta[key] = v; cloud.lastSync = Date.now();
+  }
   catch (err) { cloud.error = "خطأ في رفع القوائم: " + err.message; }
   cloud.pending--; setCloudState();
 }
 /* تطبيق القوائم الجاية من السيرفر على الجهاز */
 async function applyMeta(key, v, force){
   if (!v) return;
+  if (!serverMeta[key] || (v.updatedAt || 0) >= (serverMeta[key].updatedAt || 0)) serverMeta[key] = v;
   if (key === "lists") {
     if (!force && (v.updatedAt || 0) <= listsUpdatedAt) return;
     stages = v.stages || []; shops = v.shops || []; shapesList = v.shapes || [...SHAPES];
@@ -2595,6 +2773,7 @@ async function fullSync(){
     // القوائم
     for (const key of SYNC_META) {
       const sv = (await dbRef("meta/" + key).get()).val(), lv = localMeta(key);
+      if (sv) serverMeta[key] = sv;
       if (key === "lists" && cloud.role !== "admin") { if (sv) await applyMeta(key, sv, true); continue; }
       if (sv && (sv.updatedAt || 0) > (lv.updatedAt || 0)) await applyMeta(key, sv);
       else if (writer && (!sv || (lv.updatedAt || 0) > (sv.updatedAt || 0))) await cloudPushMeta(key, lv);
@@ -2604,7 +2783,7 @@ async function fullSync(){
     const local = new Map((await getAllParts()).map(p => [p.id, p]));
     const pd = await pendingDeletes();
     for (const [id, s] of Object.entries(server)) {
-      if (pd.includes(id)) { if (writer) await cloudDeletePart(id); continue; }
+      if (pd.includes(id)) { serverParts.set(id, s); if (writer) await cloudDeletePart(id); continue; }
       await applyServerPart(id, s);
     }
     for (const [id, l] of local) {
@@ -2660,7 +2839,9 @@ $("cloudLogout").onclick = async () => { if (confirm("تسجيل خروج من �
 $("cloudSync").onclick = () => fullSync();
 async function onUser(u){
   detachListeners(); cloud.ready = false; cloud.user = u; cloud.role = null; serverParts.clear();
-  document.body.classList.remove("readonly", "not-admin");
+  document.body.classList.remove("readonly", "not-admin", "is-admin");
+  if (fbDB) detachLog();
+  if (currentPage === "log") showPage("parts");
   if (!u) { setCloudState(); showLogin(""); return; }
   const em = u.email.toLowerCase(), inList = l => l.some(x => x.toLowerCase() === em);
   cloud.role = em === ADMIN_EMAIL.toLowerCase() ? "admin" : inList(EDITOR_EMAILS) ? "editor" : inList(VIEWER_EMAILS) ? "viewer" : null;
@@ -2674,6 +2855,8 @@ async function onUser(u){
   if (cloud.role !== "admin" && currentPage === "settings") setAdmin(false);
   cloud.ready = true; setCloudState();
   attachListeners();
+  document.body.classList.toggle("is-admin", cloud.role === "admin");
+  attachLog();
   await fullSync();
   toast(`☁ أهلاً — ${u.email}`);
 }
