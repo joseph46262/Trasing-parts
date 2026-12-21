@@ -39,6 +39,8 @@
   .sub{display:none;padding-inline-start:16px;border-inline-start:2px solid var(--line);margin-inline-start:18px}
   .nav-group.open .sub{display:block}
   .sub .nav-item{font-size:14px;padding:9px 10px}
+  .nav-logout{width:100%;margin:6px 0 8px}
+  .nav-user{font-size:12px;color:var(--ink);word-break:break-all}
   .sb-foot{padding:10px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
   #backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30;display:none}
   body.nav-open #backdrop{display:block}
@@ -86,6 +88,7 @@
   .link-item small{color:var(--muted);display:block;margin-top:2px}
   .link-head{padding:5px 10px;font-size:11px;color:var(--muted);background:#f6f8fb}
   .pick-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%}
+  .qty-unit{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .model-box{background:#f6f8fb;border:1px dashed var(--line);border-radius:8px;padding:10px;font-size:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;min-height:44px}
   .model-box .lbl{color:var(--muted);font-size:12px}
   .model-box b{direction:ltr;display:inline-block;color:var(--pri)}
@@ -109,6 +112,9 @@
   body.readonly [data-act=deliver], body.readonly [data-act=setqty], body.readonly [data-act=unasm], body.readonly [data-mact], body.readonly [data-cact],
   body.readonly .route-add, body.readonly [data-ract], body.readonly #btnImport, body.readonly #listsBox .admin-only, body.readonly #btnAdmin{display:none !important}
   body.readonly .step input{pointer-events:none;background:#f4f5f7}
+  body.receiver [data-act=next], body.receiver [data-act=setqty], body.receiver #btnSelMode, body.receiver .route-add,
+  body.receiver [data-ract], body.receiver .direct-deliver{display:none !important}
+  body.receiver .step input{pointer-events:none;background:#f4f5f7}
   .admin-nav{display:none !important}
   body.is-admin .admin-nav{display:flex !important}
   .log-table{font-size:13px}
@@ -224,6 +230,7 @@
   .step.done{background:#f3faf6;border-color:#cfe9da}
   .step.cur{background:#eef4fc;border-color:#9bb8dd;box-shadow:0 0 0 2px #dbe7f6}
   .step .ic{font-size:16px}
+  .step.final-step{background:#f6f8fb;border-style:dashed}
   .step .lb{flex:1;min-width:150px;font-size:14px}
   .step .dates{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
   .step .sbtns{display:flex;gap:4px}
@@ -329,7 +336,11 @@
     <button class="nav-item" data-page="settings">⚙ الإعدادات</button>
     <button class="nav-item admin-nav" data-page="log">🕒 سجل العمليات</button>
   </nav>
-  <div class="sb-foot">📌 التثبيت بيخلي القائمة ظاهرة جنب الشاشة على الكمبيوتر</div>
+  <div class="sb-foot">
+    <div id="navUser" class="nav-user" hidden></div>
+    <button class="btn danger nav-logout" id="navLogout" type="button" hidden>🚪 تسجيل خروج</button>
+    <div>📌 التثبيت بيخلي القائمة ظاهرة جنب الشاشة على الكمبيوتر</div>
+  </div>
 </aside>
 
 <main>
@@ -399,9 +410,14 @@
         <label>الخامة *
           <select id="fMaterial" required></select>
         </label>
-        <label>العدد المطلوب *
-          <input id="fQty" type="number" min="1" step="1" value="1" required inputmode="numeric">
-        </label>
+        <div class="qty-unit">
+          <label>العدد المطلوب *
+            <input id="fQty" type="number" min="1" step="1" value="1" required inputmode="numeric">
+          </label>
+          <label>الوحدة *
+            <select id="fUnit" required></select>
+          </label>
+        </div>
         <div class="full model-box" id="modelBox"></div>
         <label class="full">ملاحظات
           <textarea id="fNotes" rows="2"></textarea>
@@ -548,7 +564,6 @@
       <div id="cloudInfo" class="muted"></div>
       <div class="btn-grid" style="margin-top:8px">
         <button class="btn" id="cloudSync" type="button">🔄 مزامنة دلوقتي</button>
-        <button class="btn ghost" id="cloudLogout" type="button">🚪 تسجيل خروج</button>
       </div>
     </div>
 
@@ -592,6 +607,14 @@
           <div class="add-row admin-only">
             <input id="newShop" placeholder="اسم الورشة / العملية">
             <button id="addShop" class="btn primary small">➕ إضافة</button>
+          </div>
+        </div>
+        <div>
+          <h3>وحدات القياس</h3>
+          <div id="unitsEditor"></div>
+          <div class="add-row admin-only">
+            <input id="newUnitIn" placeholder="وحدة جديدة">
+            <button id="addUnit" class="btn primary small">➕ إضافة</button>
           </div>
         </div>
         <div>
@@ -669,7 +692,9 @@ const FIREBASE_CONFIG = {
    يتفرج: يشوف بس (فاضية دلوقتي)
    ====================================================================== */
 const ADMIN_EMAIL = "josephdos46262@gmail.com";
-const EDITOR_EMAILS = ["contact@superpackegypt.com", "info@superpackegypt.com"];
+const EDITOR_EMAILS = ["info@superpackegypt.com"];
+/* مستلم: يسجل أجزاء وماكينات وعملاء، ويشوف المراحل كتقارير، ويسجل التسليم النهائي (صالة التجميع / العميل) بس — من غير ما يلمس المسار */
+const RECEIVER_EMAILS = ["contact@superpackegypt.com"];
 const VIEWER_EMAILS = [];
 
 /* ===================== القوائم الثابتة ===================== */
@@ -847,7 +872,10 @@ let shops = [];    // [{id, name}]
 let shapesList = [...SHAPES];
 let fillingsList = [...FILLINGS];
 let materialsList = [...DEFAULT_MATERIALS];
-const listsData = () => ({ stages, shops, materials: materialsList, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
+const DEFAULT_UNITS = ["قطعة", "طقم", "متر", "كيلو"];
+let unitsList = [...DEFAULT_UNITS];
+const unitOf = p => (p && p.unit) || "قطعة";
+const listsData = () => ({ stages, shops, materials: materialsList, units: unitsList, shapes: shapesList, fillings: fillingsList, updatedAt: listsUpdatedAt });
 let listsUpdatedAt = 0;
 let machines = [];             // [{no, shape, filling}]
 let machinesUpdatedAt = 0;
@@ -897,9 +925,11 @@ function qtyIssues(p, kind){
 const curIdx = p => p.route.findIndex(s => !s.end);
 /* الجزء خلص: اتسلم لصالة التجميع (أجزاء الماكينات) أو اتسلم للعميل (قطع الغيار) */
 const isDone = p => !!(p.assemblyDate || p.customerDate);
-const destName = p => isSpare(p) ? "العميل" : "صالة التجميع";
-const destIcon = p => isSpare(p) ? "🤝" : "🏭";
-const destTo = p => isSpare(p) ? "للعميل" : "لصالة التجميع";
+/* المرحلة النهائية: بتتحدد من المسار، ولو ما اتحددتش → قطع الغيار للعميل وأجزاء الماكينات لصالة التجميع */
+const destOf = p => p.dest || (isSpare(p) ? "cust" : "asm");
+const destName = p => destOf(p) === "cust" ? "العميل" : "صالة التجميع";
+const destIcon = p => destOf(p) === "cust" ? "🤝" : "🏭";
+const destTo = p => destOf(p) === "cust" ? "للعميل" : "لصالة التجميع";
 function statusOf(p){
   if (p.customerDate) return { code: "cust", text: "اتسلم للعميل", since: p.customerDate };
   if (p.assemblyDate) return { code: "asm", text: "صالة التجميع", since: p.assemblyDate };
@@ -1006,6 +1036,7 @@ function fillSelect(sel, list, placeholder){
 }
 function refreshModelSelects(){
   fillSelect($("fMaterial"), materialsList, "— اختر الخامة —");
+  const fu = $("fUnit"), cu = fu.value; fillSelect(fu, unitsList); fu.value = cu || unitsList[0] || "";
   fillSelect($("filterShape"), shapesList, "كل الأشكال");
 }
 refreshModelSelects();
@@ -1113,6 +1144,7 @@ $("autoSave").onchange = () => localStorage.setItem("autoSavePhoto", $("autoSave
 function resetForm(){
   $("partForm").reset();
   $("autoSave").checked = localStorage.getItem("autoSavePhoto") === "1";
+  $("fUnit").value = unitsList[0] || "";
   editingId = null; formPhoto = null; linkCustId = null; $("linkList").hidden = true; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تسجيل جزء جديد";
   $("btnSave").textContent = "💾 حفظ"; $("btnCancel").hidden = true;
@@ -1135,6 +1167,7 @@ $("partForm").onsubmit = async e => {
     filling: r.m ? r.m.filling : "",
     customerId: r.m ? null : r.c.id,
     material: $("fMaterial").value,
+    unit: $("fUnit").value,
     qty,
     notes: $("fNotes").value.trim(),
     photo: formPhoto || null,
@@ -1145,7 +1178,7 @@ $("partForm").onsubmit = async e => {
     createdAt: old ? old.createdAt : now,
     updatedAt: now
   };
-  if (!rec.name || !rec.material) { toast("كمّل البيانات المطلوبة *"); return; }
+  if (!rec.name || !rec.material || !rec.unit) { toast("كمّل البيانات المطلوبة *"); return; }
   await putPart(rec);
   toast(editingId ? "تم تعديل الجزء ✔" : "تم حفظ الجزء ✔ — حدد مراحله من زرار 🛠");
   const keep = !editingId ? { txt, cust: linkCustId } : null;
@@ -1161,7 +1194,7 @@ function startEdit(id){
   $("fName").value = x.name;
   if (x.machineNo) { $("fMachine").value = x.machineNo; linkCustId = null; }
   else { const c = custById(x.customerId); linkCustId = c ? c.id : null; $("fMachine").value = c ? custLabel(c) : ""; }
-  setSel($("fMaterial"), x.material || ""); $("fQty").value = x.qty || 1; $("fNotes").value = x.notes || "";
+  setSel($("fMaterial"), x.material || ""); $("fQty").value = x.qty || 1; setSel($("fUnit"), unitOf(x)); $("fNotes").value = x.notes || "";
   formPhoto = x.photo || null; showFormPhoto(); updateModelBox();
   $("formTitle").textContent = "تعديل جزء: " + x.name;
   $("btnSave").textContent = "💾 حفظ التعديل"; $("btnCancel").hidden = false;
@@ -1212,7 +1245,7 @@ function renderParts(){
       <td class="c-cust">${isSpare(x) ? spareTag + " " + esc(custLabel(custOfPart(x))) : ""}</td>
       <td class="c-model ltr model"><b>${esc(x.shape)}</b> / ${esc(x.filling)}</td>
       <td class="c-mat ltr">${esc(x.material || "")}</td>
-      <td class="c-qty">${x.qty || 1} قطعة</td>
+      <td class="c-qty">${x.qty || 1} ${esc(unitOf(x))}</td>
       <td class="c-loc">${badgeHTML(x)}${curQtyHTML(x)}</td>
       <td class="c-notes">${esc(x.notes)}</td>
       <td class="c-act"><div class="row-actions">
@@ -1266,7 +1299,7 @@ function renderFlow(){
       ${selMode ? `<input type="checkbox" class="pick" data-sel="${p.id}" ${selected.has(p.id) ? "checked" : ""}>` : ""}
       <div class="ph">${thumbHTML(p)}</div>
       <div class="t">${esc(p.name)}</div>
-      <div class="psub">${p.machineNo ? "#" + esc(p.machineNo) + " · " + esc(modelOf(p)) : ""}${(c => c ? "🔧 قطعة غيار · 👤 " + esc(custLabel(c)) : "")(custOfPart(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} قطعة</div>
+      <div class="psub">${p.machineNo ? "#" + esc(p.machineNo) + " · " + esc(modelOf(p)) : ""}${(c => c ? "🔧 قطعة غيار · 👤 " + esc(custLabel(c)) : "")(custOfPart(p))}${p.material ? " · " + esc(p.material) : ""} · ${p.qty || 1} ${esc(unitOf(p))}</div>
       <div>${badgeHTML(p)}${curQtyHTML(p)}${tot ? `<div class="prog"><i style="width:${Math.round(done / tot * 100)}%"></i></div><span class="muted">${done} من ${tot} مراحل</span>` : ""}</div>
       <div class="acts">${acts}</div>
     </div>`;
@@ -1304,12 +1337,13 @@ $("flowList").addEventListener("click", e => {
   updateSelBar();
 }, true);
 
-let bulkSteps = [];
+let bulkSteps = [], bulkDest = null;
 $("selRoute").onclick = openBulkRoute;
 function openBulkRoute(){
+  if (!canRoute()) return denyRoute();
   const sel = parts.filter(p => selected.has(p.id));
   if (!sel.length) { toast("اختار أجزاء الأول"); return; }
-  bulkSteps = [];
+  bulkSteps = []; bulkDest = null;
   const started = sel.filter(p => p.route.some(s => s.end || s.start)).length;
   const withRoute = sel.filter(p => p.route.length).length;
   const donors = parts.filter(p => p.route.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 60);
@@ -1329,13 +1363,14 @@ function openBulkRoute(){
   renderBulkList();
   $("bulkAdd").onchange = () => {
     const [type, ref] = $("bulkAdd").value.split(":"); $("bulkAdd").value = ""; if (!ref) return;
+    if (type === "dest") { bulkDest = ref; renderBulkList(); return; }
     const src = type === "in" ? stages.find(x => x.id === ref) : shops.find(x => x.id === ref); if (!src) return;
     bulkSteps.push({ type, ref, label: type === "in" ? stageLabel(src) : src.name });
     renderBulkList();
   };
   if ($("bulkCopy")) $("bulkCopy").onchange = () => {
     const d = findPart($("bulkCopy").value); $("bulkCopy").value = ""; if (!d) return;
-    bulkSteps = d.route.map(s => ({ type: s.type, ref: s.ref, label: s.label }));
+    bulkSteps = d.route.map(s => ({ type: s.type, ref: s.ref, label: s.label })); bulkDest = d.dest || null;
     renderBulkList(); toast(`اتنسخ مسار "${d.name}"`);
   };
   $("bulkCancel").onclick = closeModal;
@@ -1348,6 +1383,7 @@ function renderBulkList(){
     <button class="btn icon" data-bk="down" data-i="${i}" ${i === bulkSteps.length - 1 ? "disabled" : ""}>▼</button>
     <button class="btn icon danger" data-bk="del" data-i="${i}">🗑</button></div></div>`).join("")
     || `<div class="empty" style="padding:14px">اختار المراحل بالترتيب من القائمة تحت، أو انسخ مسار جزء تاني</div>`;
+  if (bulkDest) $("bulkList").innerHTML += destRowHTML(bulkDest, false, true).replace('data-ract="nodest"', 'data-bk="nodest"');
 }
 $("modalBox").addEventListener("click", e => {
   const t = e.target.closest("[data-bk]"); if (!t) return;
@@ -1355,10 +1391,12 @@ $("modalBox").addEventListener("click", e => {
   if (a === "up" && i > 0) [bulkSteps[i - 1], bulkSteps[i]] = [bulkSteps[i], bulkSteps[i - 1]];
   else if (a === "down" && i < bulkSteps.length - 1) [bulkSteps[i + 1], bulkSteps[i]] = [bulkSteps[i], bulkSteps[i + 1]];
   else if (a === "del") bulkSteps.splice(i, 1);
+  else if (a === "nodest") bulkDest = null;
   renderBulkList();
 });
 async function applyBulkRoute(){
-  if (!bulkSteps.length) { toast("اختار مرحلة واحدة على الأقل"); return; }
+  if (!canRoute()) return denyRoute();
+  if (!bulkSteps.length && !bulkDest) { toast("اختار مرحلة واحدة على الأقل"); return; }
   const mode = (document.querySelector('input[name="bulkMode"]:checked') || { value: "replace" }).value;
   assertCanWrite();
   const sel = parts.filter(p => selected.has(p.id) && !isDone(p));
@@ -1369,6 +1407,7 @@ async function applyBulkRoute(){
       const fresh = bulkSteps.map((s, j) => ({ id: uid() + k + "_" + j, type: s.type, ref: s.ref, label: s.label, start: "", end: "", qty: 0 }));
       const keep = mode === "append" ? p.route : p.route.filter(s => s.end);
       p.route = [...keep, ...fresh];
+      if (bulkDest) p.dest = bulkDest;
       normalize(p);
       p.updatedAt = now;
       st.put(p);
@@ -1384,6 +1423,7 @@ async function applyBulkRoute(){
 
 /* الانتقال للمرحلة التالية */
 async function advance(id){
+  if (!canRoute()) return denyRoute();
   const p = findPart(id); if (!p) return;
   const i = curIdx(p); if (i < 0) return;
   const cur = p.route[i], nx = p.route[i + 1];
@@ -1397,7 +1437,7 @@ async function advance(id){
              : `دي آخر مرحلة، الجزء هيبقى جاهز للتسليم ${destTo(p)}.`;
   }
   const need = p.qty || 1;
-  const r = await askDate(title, msg, today(), cur.start, { def: cur.qty || need, need, label: cur.type === "ex" ? "العدد المستلم من الورشة" : "العدد المكتمل في المرحلة" });
+  const r = await askDate(title, msg, today(), cur.start, { def: cur.qty || need, need: need + " " + unitOf(p), label: cur.type === "ex" ? "العدد المستلم من الورشة" : "العدد المكتمل في المرحلة" });
   if (!r) return;
   if (r.qty < need && !confirm(`العدد المكتمل (${r.qty}) أقل من المطلوب (${need}). تنقل الجزء للمرحلة اللي بعدها برضه؟`)) return;
   if (r.qty > need && !overWarn(r.qty, need)) return;
@@ -1411,6 +1451,7 @@ async function deliver(id){
   const p = findPart(id); if (!p) return;
   const spare = isSpare(p), dest = destName(p);
   const ci = curIdx(p), fromStore = ci >= 0 && ci === p.route.length - 1 && isStoreStep(p.route[ci]);
+  if (!canRoute() && !(statusOf(p).code === "ready" || storeInfo(p))) { toast("🔒 الجزء لازم يخلص مراحل التصنيع الأول قبل التسليم"); return; }
   if (ci >= 0 && !fromStore && !confirm(`لسه فيه مراحل ما خلصتش. تسلّم الجزء ${destTo(p)} برضه؟`)) return;
   const lastEnd = fromStore ? p.route[ci].start : (p.route.length ? p.route[p.route.length - 1].end : "");
   const c = custOfPart(p);
@@ -1418,17 +1459,18 @@ async function deliver(id){
   const d = await askDate(`${destIcon(p)} تسليم ${destTo(p)}`, who + (fromStore ? "<br>من المخزن التام" : ""), today(), lastEnd);
   if (!d) return;
   if (fromStore) { p.route[ci].end = d; if (!p.route[ci].qty) p.route[ci].qty = storeQty(p, { step: p.route[ci], idx: ci }); }
-  if (spare) p.customerDate = d; else p.assemblyDate = d;
+  if (destOf(p) === "cust") p.customerDate = d; else p.assemblyDate = d;
   await savePart(p);
   if (routeId === id) closeModal();
   toast(`تم التسليم ${destTo(p)} ✔`);
 }
 /* تحديث العدد المكتمل في المرحلة الحالية من غير نقل */
 async function setQty(id){
+  if (!canRoute()) return denyRoute();
   const p = findPart(id); if (!p) return;
   const i = curIdx(p); if (i < 0) return;
   const cur = p.route[i], need = p.qty || 1;
-  const v = await askNumber(`🔢 العدد المكتمل — ${cur.label}`, `الجزء "<b>${esc(p.name)}</b>" — المطلوب ${need} قطعة`, cur.qty || 0, need);
+  const v = await askNumber(`🔢 العدد المكتمل — ${cur.label}`, `الجزء "<b>${esc(p.name)}</b>" — المطلوب ${need} ${esc(unitOf(p))}`, cur.qty || 0, need);
   if (v === null) return;
   if (v > need && !overWarn(v, need)) return;
   cur.qty = v;
@@ -1441,9 +1483,9 @@ function overWarn(v, need){
 function curQtyHTML(p){
   const st = statusOf(p);
   if (!st.step) return "";
-  return " " + qtyBadge(st.step.qty || 0, p.qty || 1);
+  return " " + qtyBadge(st.step.qty || 0, p.qty || 1, unitOf(p));
 }
-const qtyBadge = (done, need) => `<span class="qty ${done < need ? "part" : done > need ? "over" : ""}">مكتمل ${done}/${need}${done > need ? " ⚠" : ""}</span>`;
+const qtyBadge = (done, need, unit) => `<span class="qty ${done < need ? "part" : done > need ? "over" : ""}">مكتمل ${done}/${need}${unit ? " " + esc(unit) : ""}${done > need ? " ⚠" : ""}</span>`;
 async function undoAssembly(id){
   const p = findPart(id); if (!p) return;
   if (!confirm(`إرجاع "${p.name}" من ${p.customerDate ? "التسليم للعميل" : "صالة التجميع"} للأجزاء الجارية؟`)) return;
@@ -1493,9 +1535,19 @@ function askDate(title, msg, def, minDate, qtyOpt){
 
 function openRoute(id){ routeId = id; renderRoute(); }
 function routeOptions(){
+  const st = stages.find(isStoreStage);
   return `<option value="">➕ إضافة مرحلة للمسار...</option>
     <optgroup label="مراحل الورشة">${stages.map(s => `<option value="in:${s.id}">${esc(stageLabel(s))}</option>`).join("")}</optgroup>
-    <optgroup label="ورش خارجية">${shops.map(s => `<option value="ex:${s.id}">🚚 ${esc(s.name)}</option>`).join("")}</optgroup>`;
+    <optgroup label="ورش خارجية">${shops.map(s => `<option value="ex:${s.id}">🚚 ${esc(s.name)}</option>`).join("")}</optgroup>
+    <optgroup label="🏁 المرحلة النهائية">
+      ${st ? `<option value="in:${st.id}">📦 إضافة للمخزن الأجزاء المصنعة التام</option>` : ""}
+      <option value="dest:asm">🏭 تسليم لصالة التجميع</option>
+      <option value="dest:cust">🤝 تسليم للعميل</option>
+    </optgroup>`;
+}
+function destRowHTML(dest, auto, canDel){
+  const ic = dest === "cust" ? "🤝" : "🏭", tx = dest === "cust" ? "تسليم للعميل" : "تسليم لصالة التجميع";
+  return `<div class="step final-step"><span class="ic">🏁</span><span class="lb">النهاية: ${ic} ${tx}${auto ? ` <span class="muted">(تلقائي)</span>` : ""}</span>${canDel ? `<div class="sbtns"><button class="btn icon danger" data-ract="nodest" title="رجوع للتلقائي">🗑</button></div>` : ""}</div>`;
 }
 function renderRoute(){
   const p = findPart(routeId); if (!p) { closeModal(); return; }
@@ -1507,7 +1559,7 @@ function renderRoute(){
     let dates = "";
     if (s.end) dates = `من <input type="date" data-rd="start" data-i="${i}" value="${s.start}"> إلى <input type="date" data-rd="end" data-i="${i}" value="${s.end}"> <span>(${daysBetween(s.start, s.end)} يوم)</span>`;
     else if (i === ci) dates = `${s.type === "ex" ? "تاريخ الإرسال" : "منذ"} <input type="date" data-rd="start" data-i="${i}" value="${s.start}"> <span>(${daysBetween(s.start)} يوم)</span>`;
-    if (s.end || i === ci) dates += ` <span>${s.type === "ex" ? "المستلم" : "المكتمل"} <input type="number" min="0" step="1" data-rq="1" data-i="${i}" value="${s.qty || 0}"> / ${p.qty || 1}</span>`;
+    if (s.end || i === ci) dates += ` <span>${s.type === "ex" ? "المستلم" : "المكتمل"} <input type="number" min="0" step="1" data-rq="1" data-i="${i}" value="${s.qty || 0}"> / ${p.qty || 1} ${esc(unitOf(p))}</span>`;
     const editable = !s.end;
     const btns = editable ? `<div class="sbtns">
         <button class="btn icon" data-ract="up" data-i="${i}" ${i <= firstEditable ? "disabled" : ""}>▲</button>
@@ -1526,19 +1578,21 @@ function renderRoute(){
   openModal(`
     <h3>🛠 مسار تصنيع: ${esc(p.name)}</h3>
     ${p.machineNo ? `<div class="muted ltr" style="text-align:right">#${esc(p.machineNo)} · ${esc(modelOf(p))}</div>` : `<div>${spareTag}</div>`}
-    <div class="muted">${(c => c ? `👤 ${esc(custLabel(c))}${c.phone ? " — 📞 " + telHTML(c.phone) : ""}<br>` : "")(custOfPart(p))}الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1}</b></div>
+    <div class="muted">${(c => c ? `👤 ${esc(custLabel(c))}${c.phone ? " — 📞 " + telHTML(c.phone) : ""}<br>` : "")(custOfPart(p))}الخامة: ${esc(p.material || "-")} — العدد المطلوب: <b>${p.qty || 1} ${esc(unitOf(p))}</b></div>
     <p>${badgeHTML(p)}</p>
-    <div>${steps || `<div class="empty">اختار المراحل اللي الجزء محتاجها بالترتيب من القائمة تحت</div>`}</div>
+    <div>${steps || `<div class="empty">اختار المراحل اللي الجزء محتاجها بالترتيب من القائمة تحت</div>`}${destRowHTML(destOf(p), !p.dest, !!p.dest && !isDone(p))}</div>
     ${isDone(p) ? "" : `<div class="route-add"><select id="routeAdd">${routeOptions()}</select></div>`}
     <div class="modal-actions">
       ${main}
       ${canUndo ? `<button class="btn" data-ract="undo">↩ تراجع خطوة</button>` : ""}
-      ${(!isDone(p) && st.code !== "ready" && ci >= 0 && !storeInfo(p)) ? `<button class="btn ghost" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم مباشر ${destTo(p)}</button>` : ""}
+      ${(!isDone(p) && st.code !== "ready" && ci >= 0 && !storeInfo(p)) ? `<button class="btn ghost direct-deliver" data-act="deliver" data-id="${p.id}">${destIcon(p)} تسليم مباشر ${destTo(p)}</button>` : ""}
       <button class="btn ghost" onclick="closeModal()">إغلاق</button>
     </div>`);
   const sel = $("routeAdd");
   if (sel) sel.onchange = async () => {
+    if (!canRoute()) return denyRoute();
     const [type, ref] = sel.value.split(":"); if (!ref) return;
+    if (type === "dest") { p.dest = ref; await savePart(p); toast(`النهاية: تسليم ${destTo(p)}`); return; }
     const src = type === "in" ? stages.find(s => s.id === ref) : shops.find(s => s.id === ref);
     if (!src) return;
     p.route.push({ id: uid(), type, ref, label: type === "in" ? stageLabel(src) : src.name, start: "", end: "", qty: 0 });
@@ -1548,6 +1602,7 @@ function renderRoute(){
 }
 $("modalBox").addEventListener("click", async e => {
   const t = e.target.closest("[data-ract]"); if (!t || !routeId) return;
+  if (!canRoute()) return denyRoute();
   const p = findPart(routeId); if (!p) return;
   const i = +t.dataset.i, a = t.dataset.ract;
   if (a === "up" && i > 0) [p.route[i - 1], p.route[i]] = [p.route[i], p.route[i - 1]];
@@ -1557,6 +1612,7 @@ $("modalBox").addEventListener("click", async e => {
     const wasCur = i === curIdx(p), start = p.route[i].start;
     p.route.splice(i, 1);
     if (wasCur && p.route[i]) p.route[i].start = start;
+  } else if (a === "nodest") { delete p.dest;
   } else if (a === "undo") {
     const ci = curIdx(p), li = ci < 0 ? p.route.length - 1 : ci - 1;
     if (li < 0) return;
@@ -1567,6 +1623,7 @@ $("modalBox").addEventListener("click", async e => {
   await savePart(p);
 });
 $("modalBox").addEventListener("change", async e => {
+  if ((e.target.closest("[data-rq]") || e.target.closest("[data-rd]")) && routeId && !canRoute()) { denyRoute(); renderRoute(); return; }
   const q = e.target.closest("[data-rq]");
   if (q && routeId) {
     const p = findPart(routeId); if (!p) return;
@@ -1645,6 +1702,7 @@ const LISTS = {
         extra: (x, i) => `<button class="btn icon" data-lact="store" data-k="s" data-i="${i}" title="تعليم كمرحلة المخزن التام">📦</button>` },
   h:  { arr: () => shops,        text: x => x.name,        el: "shopsEditor" },
   mt: { arr: () => materialsList, text: x => x,            el: "materialsEditor", ltr: true },
+  un: { arr: () => unitsList,    text: x => x,             el: "unitsEditor" },
   sh: { arr: () => shapesList,   text: x => x,             el: "shapesEditor",   ltr: true },
   fl: { arr: () => fillingsList, text: x => x,             el: "fillingsEditor", ltr: true }
 };
@@ -1681,6 +1739,10 @@ $("addShop").onclick = () => addToList(
   () => !$("newShop").value.trim() ? "اكتب اسم الورشة" : "",
   () => shops.push({ id: uid(), name: $("newShop").value.trim() }),
   () => { $("newShop").value = ""; });
+$("addUnit").onclick = () => addToList(
+  () => { const v = $("newUnitIn").value.trim(); return !v ? "اكتب اسم الوحدة" : unitsList.includes(v) ? "موجودة بالفعل" : ""; },
+  () => unitsList.push($("newUnitIn").value.trim()),
+  () => { $("newUnitIn").value = ""; });
 $("addMat").onclick = () => addToList(
   () => { const v = $("newMatIn").value.trim(); return !v ? "اكتب اسم الخامة" : materialsList.includes(v) ? "موجودة بالفعل" : ""; },
   () => materialsList.push($("newMatIn").value.trim()),
@@ -2037,7 +2099,7 @@ $("bomFile").onchange = async e => {
     const raw = String(r[cName] ?? "").trim(); if (!raw) return;
     const q = parseInt(cQty >= 0 ? r[cQty] : 1, 10);
     const img = imgs.get(ri) || null;
-    list.push({ on: true, img, url: img ? URL.createObjectURL(img) : "", raw, qty: q > 0 ? q : 1, mat: "", dup: false });
+    list.push({ on: true, img, url: img ? URL.createObjectURL(img) : "", raw, qty: q > 0 ? q : 1, unit: unitsList[0] || "قطعة", mat: "", dup: false });
   });
   if (!list.length) { toast("الملف مفيهوش أجزاء"); return; }
   // بادئة رقم المشروع المتكررة (زي 1824_1817_)
@@ -2082,10 +2144,12 @@ function openBomModal(){
       <span>الخامة للأجزاء المحددة:</span><select id="bomMatAll">${matOpts("")}</select>
       <button class="btn small" id="bomMatApply" type="button">تطبيق على المحدد ✔</button>
       <button class="btn small" id="bomMatEmpty" type="button">تطبيق على اللي من غير خامة بس</button>
+      <span>الوحدة للمحدد:</span><select id="bomUnitAll" style="min-width:90px;direction:rtl">${unitsList.map(u => `<option>${esc(u)}</option>`).join("")}</select>
+      <button class="btn small" id="bomUnitApply" type="button">تطبيق ✔</button>
       <span style="flex:1"></span><span id="bomSum"></span>
     </div>
     <div class="bom-wrap"><table class="bom-table">
-      <thead><tr><th><input type="checkbox" id="bomAll" title="تحديد الكل"></th><th>صورة</th><th>اسم الجزء</th><th>العدد</th><th>الخامة</th><th></th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="bomAll" title="تحديد الكل"></th><th>صورة</th><th>اسم الجزء</th><th>العدد</th><th>الوحدة</th><th>الخامة</th><th></th></tr></thead>
       <tbody id="bomBody"></tbody></table></div>
     <div class="modal-actions">
       <button class="btn primary" id="bomGo">📥 استيراد</button>
@@ -2097,6 +2161,7 @@ function openBomModal(){
   $("bomAll").onchange = () => { bom.rows.forEach(r => r.on = $("bomAll").checked); renderBomRows(); };
   $("bomMatApply").onclick = () => { const m = $("bomMatAll").value; if (!m) { toast("اختار الخامة الأول"); return; } bom.rows.forEach(r => { if (r.on) r.mat = m; }); renderBomRows(); };
   $("bomMatEmpty").onclick = () => { const m = $("bomMatAll").value; if (!m) { toast("اختار الخامة الأول"); return; } bom.rows.forEach(r => { if (r.on && !r.mat) r.mat = m; }); renderBomRows(); };
+  $("bomUnitApply").onclick = () => { const u = $("bomUnitAll").value; bom.rows.forEach(r => { if (r.on) r.unit = u; }); renderBomRows(); };
   $("bomCancel").onclick = closeBom;
   $("bomGo").onclick = importBom;
   renderBomLinkInfo();
@@ -2113,6 +2178,7 @@ function renderBomRows(){
     <td>${r.url ? `<img src="${r.url}" data-bv="${i}" alt="">` : `<div class="nothumb" style="width:44px;height:44px">📦</div>`}</td>
     <td><input type="text" data-bi="${i}" data-bf="name" value="${esc(r.name)}"></td>
     <td><input type="number" min="1" step="1" data-bi="${i}" data-bf="qty" value="${r.qty}"></td>
+    <td><select data-bi="${i}" data-bf="unit" style="min-width:70px;direction:rtl">${unitsList.map(u => `<option ${u === r.unit ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
     <td><select data-bi="${i}" data-bf="mat">${matOpts(r.mat)}</select></td>
     <td>${r.dup ? `<span class="badge ex" title="فيه جزء بنفس الاسم على نفس الماكينة">متسجل قبل كده</span>` : ""}</td></tr>`).join("");
   bomSummary();
@@ -2130,6 +2196,7 @@ $("modalBox").addEventListener("change", e => {
   else if (f === "qty") r.qty = Math.max(1, parseInt(t.value, 10) || 1);
   else if (f === "name") r.name = t.value.trim();
   else if (f === "mat") r.mat = t.value;
+  else if (f === "unit") r.unit = t.value;
   bomSummary();
 });
 $("modalBox").addEventListener("click", e => { const t = e.target.closest("[data-bv]"); if (t && bom) openViewer(bom.rows[+t.dataset.bv].img, bom.rows[+t.dataset.bv].name); });
@@ -2151,7 +2218,7 @@ async function importBom(){
     const tx = db.transaction("parts", "readwrite"), st = tx.objectStore("parts");
     sel.forEach((r, k) => st.put({
       id: uid() + k, name: r.name, machineNo: m ? m.no : "", shape: m ? m.shape : "", filling: m ? m.filling : "",
-      customerId: cid, material: r.mat, qty: r.qty, notes: note, photo: r.img, photoRev: r.img ? now : 0,
+      customerId: cid, material: r.mat, qty: r.qty, unit: r.unit || unitsList[0] || "قطعة", notes: note, photo: r.img, photoRev: r.img ? now : 0,
       route: [], assemblyDate: null, customerDate: null, createdAt: now + k, updatedAt: now
     }));
     tx.oncomplete = res; tx.onerror = () => rej(tx.error);
@@ -2236,7 +2303,7 @@ function renderReport(){
         <tbody>${rows.map(p => { const d = p.route.filter(s => s.end).length; return `<tr>
           <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
           <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-          <td>${p.qty || 1} قطعة</td>
+          <td>${p.qty || 1} ${esc(unitOf(p))}</td>
           <td>${badgeHTML(p)}${curQtyHTML(p)}</td><td>${p.route.length ? `${d} / ${p.route.length}` : "-"}</td>
           </tr>`; }).join("") || `<tr><td colspan="7" class="empty">لا توجد أجزاء جارية</td></tr>`}</tbody></table></div>`;
   }
@@ -2249,7 +2316,7 @@ function renderReport(){
         ${g.items.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>العدد المكتمل</th><th>منذ</th><th>المدة</th><th></th></tr></thead><tbody>
           ${sortByMachine(g.items.map(i => i.p)).map(p => { const it = g.items.find(i => i.p === p), stp = statusOf(p).step; return `<tr>
             <td>${esc(p.name)}</td><td class="ltr">#${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-            <td>${stp ? qtyBadge(stp.qty || 0, p.qty || 1) : `${p.qty || 1} قطعة`}</td>
+            <td>${stp ? qtyBadge(stp.qty || 0, p.qty || 1, unitOf(p)) : `${p.qty || 1} ${esc(unitOf(p))}`}</td>
             <td>${fmt(it.since)}</td><td>${daysCell(it.since ? daysBetween(it.since) : "")}</td>
             <td><button class="btn icon" data-act="route" data-id="${p.id}">🛠</button></td></tr>`; }).join("")}
         </tbody></table>` : ""}
@@ -2267,7 +2334,7 @@ function renderReport(){
         <summary><span>🚚 ${esc(s.name)} <span class="muted">— عند الورشة الآن: ${now} / إجمالي المرسل: ${ts.length}</span></span><span class="c">${now}</span></summary>
         ${ts.length ? `<table><thead><tr><th>الجزء</th><th>الماكينة</th><th>الموديل</th><th>العدد المكتمل</th><th>تاريخ الإرسال</th><th>تاريخ الاستلام</th><th>المدة</th></tr></thead><tbody>
           ${ts.map(t => `<tr><td>${esc(t.p.name)}</td><td class="ltr">#${esc(t.p.machineNo)}</td><td class="ltr model">${esc(modelOf(t.p))}</td>
-            <td>${qtyBadge(t.step.qty || 0, t.p.qty || 1)}</td>
+            <td>${qtyBadge(t.step.qty || 0, t.p.qty || 1, unitOf(t.p))}</td>
             <td>${fmt(t.sent)}</td><td>${t.back ? fmt(t.back) : `<span class="badge ex">لسه عند الورشة</span>`}</td>
             <td>${t.back ? daysBetween(t.sent, t.back) + " يوم" : daysCell(daysBetween(t.sent))}</td></tr>`).join("")}
         </tbody></table>` : ""}</details>`;
@@ -2283,7 +2350,7 @@ function renderReport(){
       <tbody>${rows.map(p => { const si = storeInfo(p), q = storeQty(p, si); return `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
         <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-        <td class="ltr">${esc(p.material || "")}</td><td>${qtyBadge(q, p.qty || 1)}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${qtyBadge(q, p.qty || 1, unitOf(p))}</td>
         <td>${fmt(si.since)} <span class="muted">(${daysBetween(si.since)} يوم)</span></td>
         <td class="c-act"><div class="row-actions"><button class="btn small ok" data-act="deliver" data-id="${p.id}">🏭 تسليم للتجميع</button><button class="btn small" data-act="route" data-id="${p.id}">🛠</button></div></td>
       </tr>`; }).join("") || `<tr><td colspan="8" class="empty">المخزن فاضي</td></tr>`}</tbody></table></div>`;
@@ -2300,7 +2367,7 @@ function renderReport(){
       <thead><tr><th>صورة</th><th>اسم الجزء</th><th>رقم الماكينة</th><th>العدد المطلوب</th><th>المرحلة اللي فيها الفرق</th><th>${kind === "short" ? "النقص" : "الزيادة"}</th><th>مكانه دلوقتي</th><th></th></tr></thead>
       <tbody>${rows.map(p => { const iss = qtyIssues(p, kind); return `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
-        <td class="c-machine ltr">${esc(p.machineNo)}</td><td>${need(p)} قطعة</td>
+        <td class="c-machine ltr">${esc(p.machineNo)}</td><td>${need(p)} ${esc(unitOf(p))}</td>
         <td>${iss.map(({ s }) => `${esc(s.label)}: <b>${s.qty || 0}</b>`).join("<br>")}</td>
         <td class="late">${iss.map(({ s }) => `<span dir="ltr">${kind === "short" ? "-" : "+"}${Math.abs(need(p) - (s.qty || 0))}</span>`).join("<br>")}</td>
         <td>${badgeHTML(p)}${curQtyHTML(p)}</td>
@@ -2316,7 +2383,7 @@ function renderReport(){
       <tbody>${rows.map(p => { const c = custOfPart(p) || {}; return `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
         <td>👤 ${esc(c.name || "")}</td><td>${esc(c.company || "")}</td><td>${telHTML(c.phone)}</td>
-        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1) : `${p.qty || 1} قطعة`}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1, unitOf(p)) : `${p.qty || 1} ${esc(unitOf(p))}`}</td>
         <td><span class="badge cust">${fmt(p.customerDate)}</span></td>
         <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 السجل</button><button class="btn small" data-act="unasm" data-id="${p.id}">↩ إرجاع</button></div></td>
       </tr>`; }).join("") || `<tr><td colspan="9" class="empty">لم يتم تسليم قطع غيار للعملاء بعد</td></tr>`}</tbody></table></div>`;
@@ -2330,7 +2397,7 @@ function renderReport(){
       <tbody>${rows.map(p => `<tr>
         <td class="c-photo">${thumbHTML(p)}</td><td class="c-name">${esc(p.name)}</td>
         <td class="c-machine ltr">${esc(p.machineNo)}</td><td class="ltr model">${esc(modelOf(p))}</td>
-        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1) : `${p.qty || 1} قطعة`}</td>
+        <td class="ltr">${esc(p.material || "")}</td><td>${deliveredQty(p) !== null ? qtyBadge(deliveredQty(p), p.qty || 1, unitOf(p)) : `${p.qty || 1} ${esc(unitOf(p))}`}</td>
         <td><span class="badge asm">${fmt(p.assemblyDate)}</span></td>
         <td class="c-act"><div class="row-actions"><button class="btn small" data-act="route" data-id="${p.id}">🛠 السجل</button><button class="btn small" data-act="unasm" data-id="${p.id}">↩ إرجاع</button></div></td>
       </tr>`).join("") || `<tr><td colspan="8" class="empty">لم يتم تسليم أجزاء بعد</td></tr>`}</tbody></table></div>`;
@@ -2340,50 +2407,50 @@ function renderReport(){
 /* ===================== شيتات Excel ===================== */
 const curDone = p => { const st = statusOf(p); return st.step ? (st.step.qty || 0) : ""; };
 function sheetParts(list){
-  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الشركة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","تاريخ التسليم للعميل","ملاحظات","تاريخ التسجيل"],
-    rows: sortByMachine(list).map(p => { const st = statusOf(p); const c = custOfPart(p) || {}; return [p.name, p.machineNo, c.name || "", c.company || "", p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), (st.code === "asm" || st.code === "cust") ? "" : fmt(st.since), fmt(p.assemblyDate), fmt(p.customerDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
+  return { name: "سجل الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الشركة","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","الوحدة","المكان الحالي","المكتمل في المرحلة الحالية","منذ","تاريخ التسليم للتجميع","تاريخ التسليم للعميل","ملاحظات","تاريخ التسجيل"],
+    rows: sortByMachine(list).map(p => { const st = statusOf(p); const c = custOfPart(p) || {}; return [p.name, p.machineNo, c.name || "", c.company || "", p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, unitOf(p), st.text, curDone(p), (st.code === "asm" || st.code === "cust") ? "" : fmt(st.since), fmt(p.assemblyDate), fmt(p.customerDate), p.notes, new Date(p.createdAt).toLocaleDateString("en-GB")]; }) };
 }
 function sheetStatus(list){
-  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الموديل","الخامة","العدد المطلوب","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
-    rows: sortByMachine(list.filter(p => !isDone(p))).map(p => { const st = statusOf(p); return [p.name, p.machineNo, custLabel(custOfPart(p)), modelOf(p), p.material || "", p.qty || 1, st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
+  return { name: "موقف الأجزاء", header: ["اسم الجزء","رقم الماكينة","العميل","الموديل","الخامة","العدد المطلوب","الوحدة","المكان الحالي","المكتمل","منذ","المدة (يوم)","المراحل المنتهية","إجمالي المراحل"],
+    rows: sortByMachine(list.filter(p => !isDone(p))).map(p => { const st = statusOf(p); return [p.name, p.machineNo, custLabel(custOfPart(p)), modelOf(p), p.material || "", p.qty || 1, unitOf(p), st.text, curDone(p), fmt(st.since), st.since ? daysBetween(st.since) : "", p.route.filter(s => s.end).length, p.route.length]; }) };
 }
 function sheetStages(list){
   const rows = [];
   groupByStage(list).forEach(g => sortByMachine(g.items.map(i => i.p)).forEach(p => {
     const it = g.items.find(i => i.p === p);
-    rows.push([g.title.replace("✔ ", ""), p.name, p.machineNo, modelOf(p), p.qty || 1, curDone(p), fmt(it.since), it.since ? daysBetween(it.since) : ""]);
+    rows.push([g.title.replace("✔ ", ""), p.name, p.machineNo, modelOf(p), p.qty || 1, unitOf(p), curDone(p), fmt(it.since), it.since ? daysBetween(it.since) : ""]);
   }));
-  return { name: "حسب المرحلة", header: ["المرحلة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","العدد المكتمل","منذ","المدة (يوم)"], rows };
+  return { name: "حسب المرحلة", header: ["المرحلة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","الوحدة","العدد المكتمل","منذ","المدة (يوم)"], rows };
 }
 function sheetShops(list){
   const order = new Map(shops.map((s, i) => [s.id, i]));
   const rows = externalTrips(list).sort((a, b) => ((order.get(a.shopKey) ?? 99) - (order.get(b.shopKey) ?? 99)) || b.sent.localeCompare(a.sent))
-    .map(t => [t.shop, t.p.name, t.p.machineNo, modelOf(t.p), t.p.qty || 1, t.step.qty || 0, fmt(t.sent), fmt(t.back), t.back ? "تم الاستلام" : "عند الورشة", t.back ? daysBetween(t.sent, t.back) : daysBetween(t.sent)]);
-  return { name: "الورش الخارجية", header: ["الورشة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","العدد المكتمل","تاريخ الإرسال","تاريخ الاستلام","الحالة","المدة (يوم)"], rows };
+    .map(t => [t.shop, t.p.name, t.p.machineNo, modelOf(t.p), t.p.qty || 1, unitOf(t.p), t.step.qty || 0, fmt(t.sent), fmt(t.back), t.back ? "تم الاستلام" : "عند الورشة", t.back ? daysBetween(t.sent, t.back) : daysBetween(t.sent)]);
+  return { name: "الورش الخارجية", header: ["الورشة","اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","الوحدة","العدد المكتمل","تاريخ الإرسال","تاريخ الاستلام","الحالة","المدة (يوم)"], rows };
 }
 /* العدد المسلم = عدد آخر مرحلة خلصت */
 function deliveredQty(p){ const d = p.route.filter(s => s.end); return d.length ? (d[d.length - 1].qty || 0) : null; }
 function sheetAsm(list){
-  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","العميل","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
-    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, custLabel(custOfPart(p)), p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
+  return { name: "صالة التجميع", header: ["اسم الجزء","رقم الماكينة","العميل","شكل الماكينة","نظام التعبئة","الموديل","الخامة","العدد المطلوب","الوحدة","العدد المسلّم","تاريخ التسليم"],
+    rows: list.filter(p => p.assemblyDate).sort((a, b) => b.assemblyDate.localeCompare(a.assemblyDate)).map(p => [p.name, p.machineNo, custLabel(custOfPart(p)), p.shape, p.filling, modelOf(p), p.material || "", p.qty || 1, unitOf(p), deliveredQty(p) ?? "", fmt(p.assemblyDate)]) };
 }
 function sheetCust(list){
-  return { name: "تسليم للعميل", header: ["اسم القطعة","العميل","الشركة","التليفون","الخامة","العدد المطلوب","العدد المسلّم","تاريخ التسليم"],
-    rows: list.filter(p => p.customerDate).sort((a, b) => b.customerDate.localeCompare(a.customerDate)).map(p => { const c = custOfPart(p) || {}; return [p.name, c.name || "", c.company || "", c.phone || "", p.material || "", p.qty || 1, deliveredQty(p) ?? "", fmt(p.customerDate)]; }) };
+  return { name: "تسليم للعميل", header: ["اسم القطعة","العميل","الشركة","التليفون","الخامة","العدد المطلوب","الوحدة","العدد المسلّم","تاريخ التسليم"],
+    rows: list.filter(p => p.customerDate).sort((a, b) => b.customerDate.localeCompare(a.customerDate)).map(p => { const c = custOfPart(p) || {}; return [p.name, c.name || "", c.company || "", c.phone || "", p.material || "", p.qty || 1, unitOf(p), deliveredQty(p) ?? "", fmt(p.customerDate)]; }) };
 }
 function sheetHistory(list){
   const rows = [];
-  sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, p.qty || 1, s.start ? (s.qty || 0) : "", fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
-  return { name: "سجل المراحل", header: ["اسم الجزء","رقم الماكينة","الموديل","م","النوع","المرحلة","العدد المطلوب","العدد المكتمل","من","إلى","المدة (يوم)","الحالة"], rows };
+  sortByMachine(list).forEach(p => p.route.forEach((s, i) => rows.push([p.name, p.machineNo, modelOf(p), i + 1, s.type === "ex" ? "ورشة خارجية" : "داخل الورشة", s.label, p.qty || 1, unitOf(p), s.start ? (s.qty || 0) : "", fmt(s.start), fmt(s.end), s.start ? daysBetween(s.start, s.end || today()) : "", s.end ? "منتهية" : (s.start ? "جارية" : "لم تبدأ")])));
+  return { name: "سجل المراحل", header: ["اسم الجزء","رقم الماكينة","الموديل","م","النوع","المرحلة","العدد المطلوب","الوحدة","العدد المكتمل","من","إلى","المدة (يوم)","الحالة"], rows };
 }
 function sheetStore(list){
-  return { name: "المخزن التام", header: ["اسم الجزء","رقم الماكينة","الموديل","الخامة","العدد المطلوب","العدد في المخزن","تاريخ الدخول","المدة (يوم)"],
-    rows: sortByMachine(list.filter(p => storeInfo(p))).map(p => { const si = storeInfo(p); return [p.name, p.machineNo, modelOf(p), p.material || "", p.qty || 1, storeQty(p, si), fmt(si.since), daysBetween(si.since)]; }) };
+  return { name: "المخزن التام", header: ["اسم الجزء","رقم الماكينة","الموديل","الخامة","العدد المطلوب","الوحدة","العدد في المخزن","تاريخ الدخول","المدة (يوم)"],
+    rows: sortByMachine(list.filter(p => storeInfo(p))).map(p => { const si = storeInfo(p); return [p.name, p.machineNo, modelOf(p), p.material || "", p.qty || 1, unitOf(p), storeQty(p, si), fmt(si.since), daysBetween(si.since)]; }) };
 }
 function sheetIssues(list, kind){
   const rows = [];
-  sortByMachine(list).forEach(p => qtyIssues(p, kind).forEach(({ s }) => rows.push([p.name, p.machineNo, modelOf(p), p.qty || 1, s.label, s.qty || 0, (s.qty || 0) - (p.qty || 1), statusOf(p).text])));
-  return { name: kind === "short" ? "ناقصة العدد" : "زيادة في العدد", header: ["اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","المرحلة","العدد المسجل","الفرق","مكانه دلوقتي"], rows };
+  sortByMachine(list).forEach(p => qtyIssues(p, kind).forEach(({ s }) => rows.push([p.name, p.machineNo, modelOf(p), p.qty || 1, unitOf(p), s.label, s.qty || 0, (s.qty || 0) - (p.qty || 1), statusOf(p).text])));
+  return { name: kind === "short" ? "ناقصة العدد" : "زيادة في العدد", header: ["اسم الجزء","رقم الماكينة","الموديل","العدد المطلوب","الوحدة","المرحلة","العدد المسجل","الفرق","مكانه دلوقتي"], rows };
 }
 $("btnXlsRep").onclick = () => {
   const l = repParts();
@@ -2470,7 +2537,7 @@ $("importFile").onchange = async e => {
     stages = (data.lists.stages || stages).filter(st => !(st.id === "s1" || (norm(st.worker) === "فيكتور" && norm(st.dept) === "توفر الخامة")));
     shops = data.lists.shops || shops;
     shapesList = data.lists.shapes || shapesList; fillingsList = data.lists.fillings || fillingsList;
-    materialsList = data.lists.materials || materialsList;
+    materialsList = data.lists.materials || materialsList; unitsList = data.lists.units || unitsList;
     listsUpdatedAt = data.lists.updatedAt;
     await putMeta("lists", listsData());
     refreshModelSelects();
@@ -2504,12 +2571,13 @@ const partTarget = p => p ? `${p.name || ""}${p.machineNo ? " — #" + p.machine
 /* بيقارن نسخة السيرفر القديمة بالجديدة ويطلّع وصف بالعربي لكل تغيير */
 function describePart(o, n){
   const out = [], need = n.qty || 1, add = (a, d) => out.push({ a, d });
-  if (!o) { add("part_add", `${need} قطعة${n.material ? " — " + n.material : ""}${n.notes && n.notes.startsWith("من BOM") ? " — " + n.notes : ""}`); }
+  if (!o) { add("part_add", `${need} ${unitOf(n)}${n.material ? " — " + n.material : ""}${n.notes && n.notes.startsWith("من BOM") ? " — " + n.notes : ""}`); }
   else {
     const ch = [];
     if (o.name !== n.name) ch.push(`الاسم: ${o.name} ← ${n.name}`);
     if ((o.material || "") !== (n.material || "")) ch.push(`الخامة: ${o.material || "—"} ← ${n.material || "—"}`);
     if ((o.qty || 1) !== need) ch.push(`العدد المطلوب: ${o.qty || 1} ← ${need}`);
+    if (unitOf(o) !== unitOf(n)) ch.push(`الوحدة: ${unitOf(o)} ← ${unitOf(n)}`);
     if ((o.machineNo || "") !== (n.machineNo || "") || (o.customerId || "") !== (n.customerId || "")) ch.push(`الربط: ${o.machineNo || "عميل"} ← ${n.machineNo || "عميل"}`);
     if ((o.notes || "") !== (n.notes || "")) ch.push("الملاحظات");
     if ((o.photoRev || 0) !== (n.photoRev || 0)) ch.push(n.photoRev ? "الصورة" : "حذف الصورة");
@@ -2530,6 +2598,7 @@ function describePart(o, n){
     else if (os && (os.qty || 0) !== (s.qty || 0) && !(os.start === "" && s.start)) add("qty", `${s.label}: ${os.qty || 0} ← ${s.qty || 0} من ${need}`);
     else if (os && os.end && s.end && (os.end !== s.end || os.start !== s.start)) add("route_set", `تعديل تواريخ: ${s.label}`);
   });
+  if (o && (o.dest || "") !== (n.dest || "")) add("route_set", `النهاية: ${n.dest === "cust" ? "تسليم للعميل" : n.dest === "asm" ? "تسليم لصالة التجميع" : "تلقائي"}`);
   if (n.assemblyDate && !(o && o.assemblyDate)) add("deliver_asm", `بتاريخ ${fmt(n.assemblyDate)}`);
   if (n.customerDate && !(o && o.customerDate)) add("deliver_cust", `بتاريخ ${fmt(n.customerDate)}`);
   if (o && o.assemblyDate && !n.assemblyDate) add("undo", "إرجاع من صالة التجميع");
@@ -2558,7 +2627,7 @@ function describeMeta(key, o, n){
       if (!ad.length && !de.length && JSON.stringify(oa) !== JSON.stringify(na)) parts_.push(`${name}: تغيير الترتيب/الإعداد`);
     };
     cmp("المراحل", o.stages, n.stages, stageLabel); cmp("الورش الخارجية", o.shops, n.shops, x => x.name);
-    cmp("الخامات", o.materials, n.materials, x => x); cmp("أشكال الماكينات", o.shapes, n.shapes, x => x); cmp("أنظمة التعبئة", o.fillings, n.fillings, x => x);
+    cmp("الخامات", o.materials, n.materials, x => x); cmp("الوحدات", o.units, n.units, x => x); cmp("أشكال الماكينات", o.shapes, n.shapes, x => x); cmp("أنظمة التعبئة", o.fillings, n.fillings, x => x);
     if (parts_.length) out.push({ a: "lists", target: "القوائم", d: parts_.join(" — ") });
   }
   return out;
@@ -2623,6 +2692,9 @@ const serverParts = new Map();      // آخر نسخة معروفة على ال�
 let fbDB = null, fbAuth = null, reloadTimer = null;
 const emailKey = e => String(e || "").trim().toLowerCase().replace(/\./g, ",");
 const canWrite = () => !cloud.enabled || cloud.role !== "viewer";
+/* تحديد وتعديل المسار وإنهاء المراحل: الأدمن واللي يعدّل بس */
+const canRoute = () => !cloud.enabled || cloud.role === "admin" || cloud.role === "editor";
+function denyRoute(){ toast("🔒 تعديل المسار والمراحل مش متاح لحسابك — تقدر تسجل التسليم النهائي بس"); }
 class ReadOnlyError extends Error {}
 function assertCanWrite(){
   if (canWrite()) return;
@@ -2634,6 +2706,8 @@ const dbRef = path => fbDB.ref("data/" + path);
 function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer = setTimeout(() => reload(), 250); }
 function setCloudState(){
   const el = $("cloudState");
+  $("navLogout").hidden = $("navUser").hidden = !(cloud.enabled && cloud.user);
+  if (cloud.user) $("navUser").innerHTML = `👤 <span dir="ltr">${esc(cloud.user.email)}</span>`;
   if (!cloud.enabled) { el.hidden = true; renderCloudCard(); return; }
   el.hidden = false;
   el.textContent = !cloud.user ? "☁ مش مسجل دخول"
@@ -2646,12 +2720,12 @@ function renderCloudCard(){
   const info = $("cloudInfo");
   if (!cloud.enabled) {
     info.innerHTML = FIREBASE_CONFIG ? "⚠ مكتبة Firebase ما اتحملتش (غالباً مفيش نت) — البرنامج شغال على الجهاز بس، وهيتصل لوحده لما تفتحه والنت شغال." : "Firebase مش متوصل لسه — البرنامج شغال على الجهاز بس.";
-    $("cloudSync").hidden = $("cloudLogout").hidden = true; return;
+    $("cloudSync").hidden = true; return;
   }
-  const roleTxt = { admin: "👑 أدمن", editor: "✏ يعدّل", viewer: "👁 يتفرج بس" }[cloud.role] || "—";
+  const roleTxt = { admin: "👑 أدمن", editor: "✏ يعدّل", receiver: "📥 مستلم (التسليم النهائي بس)", viewer: "👁 يتفرج بس" }[cloud.role] || "—";
   info.innerHTML = cloud.user ? `الحساب: <b dir="ltr">${esc(cloud.user.email)}</b> — الصلاحية: <b>${roleTxt}</b><br>
     الحالة: ${$("cloudState").textContent}${cloud.lastSync ? ` — آخر مزامنة: ${new Date(cloud.lastSync).toLocaleTimeString("ar-EG")}` : ""}${cloud.error ? `<br><span class="late">${esc(cloud.error)}</span>` : ""}` : "مش مسجل دخول";
-  $("cloudSync").hidden = $("cloudLogout").hidden = !cloud.user;
+  $("cloudSync").hidden = !cloud.user;
 }
 /* تحويل الجزء لشكل يتخزن على السيرفر (من غير الصورة) */
 function partToCloud(p){
@@ -2690,7 +2764,7 @@ async function cloudDeletePart(id){
   try {
     const old = serverParts.get(id);
     await dbRef("photos/" + id).remove(); await dbRef("parts/" + id).remove();
-    if (old) writeLog([{ a: "part_del", d: `${old.qty || 1} قطعة${old.material ? " — " + old.material : ""}` }], partTarget(old));
+    if (old) writeLog([{ a: "part_del", d: `${old.qty || 1} ${unitOf(old)}${old.material ? " — " + old.material : ""}` }], partTarget(old));
     serverParts.delete(id);
     await idbPutMeta("pendingDeletes", (await pendingDeletes()).filter(x => x !== id));
     cloud.lastSync = Date.now();
@@ -2717,7 +2791,7 @@ async function applyMeta(key, v, force){
   if (key === "lists") {
     if (!force && (v.updatedAt || 0) <= listsUpdatedAt) return;
     stages = v.stages || []; shops = v.shops || []; shapesList = v.shapes || [...SHAPES];
-    fillingsList = v.fillings || [...FILLINGS]; materialsList = v.materials || [...DEFAULT_MATERIALS]; listsUpdatedAt = v.updatedAt;
+    fillingsList = v.fillings || [...FILLINGS]; materialsList = v.materials || [...DEFAULT_MATERIALS]; unitsList = v.units || [...DEFAULT_UNITS]; listsUpdatedAt = v.updatedAt;
     await idbPutMeta("lists", listsData()); refreshModelSelects(); renderLists();
   } else if (key === "machines") {
     if ((v.updatedAt || 0) <= machinesUpdatedAt) return;
@@ -2835,16 +2909,16 @@ $("lgGo").onclick = async () => {
 };
 $("lgPass").onkeydown = e => { if (e.key === "Enter") $("lgGo").click(); };
 $("lgOut").onclick = () => fbAuth.signOut();
-$("cloudLogout").onclick = async () => { if (confirm("تسجيل خروج من الحساب؟\n(الداتا اللي على الجهاز بتفضل، وأي حاجة لسه ما اترفعتش هترفع لما تدخل تاني)")) await fbAuth.signOut(); };
+$("navLogout").onclick = async () => { if (confirm("تسجيل خروج من الحساب؟\n(الداتا اللي على الجهاز بتفضل، وأي حاجة لسه ما اترفعتش هترفع لما تدخل تاني)")) await fbAuth.signOut(); };
 $("cloudSync").onclick = () => fullSync();
 async function onUser(u){
   detachListeners(); cloud.ready = false; cloud.user = u; cloud.role = null; serverParts.clear();
-  document.body.classList.remove("readonly", "not-admin", "is-admin");
+  document.body.classList.remove("readonly", "not-admin", "is-admin", "receiver");
   if (fbDB) detachLog();
   if (currentPage === "log") showPage("parts");
   if (!u) { setCloudState(); showLogin(""); return; }
   const em = u.email.toLowerCase(), inList = l => l.some(x => x.toLowerCase() === em);
-  cloud.role = em === ADMIN_EMAIL.toLowerCase() ? "admin" : inList(EDITOR_EMAILS) ? "editor" : inList(VIEWER_EMAILS) ? "viewer" : null;
+  cloud.role = em === ADMIN_EMAIL.toLowerCase() ? "admin" : inList(EDITOR_EMAILS) ? "editor" : inList(RECEIVER_EMAILS) ? "receiver" : inList(VIEWER_EMAILS) ? "viewer" : null;
   if (!cloud.role) {
     setCloudState();
     showLogin(`الحساب ${u.email} مش مسموح له يدخل البرنامج — كلم الأدمن.`, true); return;
@@ -2852,6 +2926,7 @@ async function onUser(u){
   $("loginBox").hidden = true;
   document.body.classList.toggle("readonly", cloud.role === "viewer");
   document.body.classList.toggle("not-admin", cloud.role !== "admin");
+  document.body.classList.toggle("receiver", cloud.role === "receiver");
   if (cloud.role !== "admin" && currentPage === "settings") setAdmin(false);
   cloud.ready = true; setCloudState();
   attachListeners();
@@ -2886,6 +2961,7 @@ async function reload(){
     if (lists) {
       stages = lists.stages; shops = lists.shops; listsUpdatedAt = lists.updatedAt || 0;
       shapesList = lists.shapes || [...SHAPES]; fillingsList = lists.fillings || [...FILLINGS];
+      if (lists.units) unitsList = lists.units;
       if (lists.materials) materialsList = lists.materials;
       else await putMeta("lists", listsData());     // ترقية: إضافة قائمة الخامات
     }
